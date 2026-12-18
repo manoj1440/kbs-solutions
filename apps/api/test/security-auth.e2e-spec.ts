@@ -2,9 +2,10 @@ import { makePublicRef, RefPrefix } from '@kbs/shared';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
+import { ENV, type Env } from '../src/config/env';
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
 
-import { bootTestApp, resetDatabase } from './helpers';
+import { ADMIN_MOBILE, bootTestApp, resetDatabase } from './helpers';
 
 /** F-908 S1 / S4 / S10: OTP races, public health, the WhatsApp delivery webhook. */
 describe('F-908 security: OTP races and public surface (SEC-01..SEC-05)', () => {
@@ -70,6 +71,29 @@ describe('F-908 security: OTP races and public surface (SEC-01..SEC-05)', () => 
     await prisma.otpChallenge.updateMany({ where: { mobile: '+919811100003' }, data: { createdAt: new Date(Date.now() - 120_000) } }); // past the resend cooldown
     const second = await challengeFor('9811100003');
     await verify(second, '000000').expect(201);
+  });
+
+  it('SEC-12: on staging 123456 signs in every role and signs up an Advisor; elsewhere it is a wrong code', async () => {
+    const env = app.get<Env>(ENV);
+    const before = env.NODE_ENV;
+    const roles = ['MANAGER', 'ACCOUNTS', 'TELECALLER', 'ADVISOR'] as const;
+    for (const [i, role] of roles.entries()) {
+      await prisma.user.create({ data: { publicRef: makePublicRef(RefPrefix.USER), mobile: `+91981110020${i}`, role, status: 'ACTIVE', fullName: `Staging ${role}` } });
+    }
+    const challenges = await Promise.all([ADMIN_MOBILE, ...roles.map((_, i) => `981110020${i}`)].map(challengeFor));
+    const signup = (await api().post('/api/v1/auth/otp/request').send({ mobile: '9811100210', purpose: 'ADVISOR_SIGNUP' }).expect(201)).body.data.challengeId as string;
+    await verify(signup, '123456').expect(400); // test environment: just a wrong code
+    try {
+      env.NODE_ENV = 'staging';
+      const signedIn = [];
+      for (const id of challenges) signedIn.push((await verify(id, '123456').expect(201)).body.data.user.role);
+      expect(signedIn).toEqual(['ADMIN', ...roles]);
+      expect((await verify(signup, '123456').expect(201)).body.data.user.role).toBe('ADVISOR');
+      const unknown = await challengeFor('9811100299');
+      await verify(unknown, '123456').expect(400); // a number with no account still cannot sign in
+    } finally {
+      env.NODE_ENV = before;
+    }
   });
 
   it('SEC-03: a parallel burst of code requests for one number creates one challenge (one SMS); the rest wait out the cooldown', async () => {

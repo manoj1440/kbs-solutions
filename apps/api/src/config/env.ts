@@ -10,7 +10,7 @@ const bool = z
   .transform((v) => v === '1' || v === 'true');
 
 export const EnvSchema = z.object({
-  /** F-907: `staging` = deployed (secure cookies, no error details, no Swagger) but OTP via the secret master code — there is no SMS provider yet. */
+  /** F-907: `staging` = deployed (secure cookies, no error details, no Swagger) but sign-in with a fixed code (`acceptedMasterCodes`) — there is no SMS provider yet. */
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   API_PORT: z.coerce.number().int().default(4000),
   WORKER_MODE: bool,
@@ -108,13 +108,28 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return cached;
 }
 
-/** Production never accepts a master OTP; staging only a non-guessable one (F-907). */
+/** Production never accepts a master OTP. In staging this variable must stay non-guessable, because it also works with real SMS on (F-907). */
 export function assertMasterCodeAllowed(env: Pick<Env, 'NODE_ENV' | 'OTP_DEV_MASTER_CODE'>): void {
   const code = env.OTP_DEV_MASTER_CODE ?? '';
   if (env.NODE_ENV === 'production' && code) throw new Error('OTP_DEV_MASTER_CODE must be empty in production');
   if (env.NODE_ENV === 'staging' && /^(\d)\1{5}$|^123456$/.test(code)) {
     throw new Error('OTP_DEV_MASTER_CODE in staging must be a secret code, not a guessable one');
   }
+}
+
+/**
+ * F-907, owner decision 2026-12-18: the sign-in / sign-up code every staging account accepts while there is no SMS
+ * provider. It is public knowledge, so it exists only for staging on the console provider: switching OTP_PROVIDER to
+ * msg91 turns it off, and production never has it.
+ */
+export const STAGING_DEFAULT_OTP = '123456';
+
+/** Codes accepted besides the one generated for the challenge. Always empty in production. */
+export function acceptedMasterCodes(env: Pick<Env, 'NODE_ENV' | 'OTP_PROVIDER' | 'OTP_DEV_MASTER_CODE'>): string[] {
+  if (env.NODE_ENV === 'production') return [];
+  const codes = env.OTP_DEV_MASTER_CODE ? [env.OTP_DEV_MASTER_CODE] : [];
+  if (env.NODE_ENV === 'staging' && env.OTP_PROVIDER === 'console') codes.push(STAGING_DEFAULT_OTP);
+  return codes;
 }
 
 export const DEFAULT_OTP_PEPPER = 'dev-pepper-change-me';

@@ -57,7 +57,7 @@ Native app changes: bump `version` in `apps/mobile/app.json`, run **Mobile build
 | `OTP_PEPPER` | generated | **secret** — Render-generated |
 | `DATA_ENCRYPTION_KEY` | generated (base64, 32 bytes) | **secret** — Render-generated; **copy to a password manager** (losing it = encrypted PAN/bank fields unreadable) |
 | `OTP_PROVIDER` | `console` | — |
-| `OTP_DEV_MASTER_CODE` | 6 digits | **secret** — Render dashboard; the one login code for **every** staging user (web + APK, all roles), shared only with testers. Boot refuses `123456` and repeated digits. Changing it restarts the API. |
+| `OTP_DEV_MASTER_CODE` | optional, 6 digits | **secret** — Render dashboard; an extra code next to the default. The default **`123456`** signs in every staging account (web + APK, all roles, Advisor sign-up) and needs no variable: `STAGING_DEFAULT_OTP` in `apps/api/src/config/env.ts`, active only with `NODE_ENV=staging` and `OTP_PROVIDER=console` (owner decision 2026-12-18). It is public, so keep real customer data off staging. Boot still refuses `123456` and repeated digits in this variable, because the variable also works with real SMS on. |
 | `PUSH_PROVIDER` | `expo` | — |
 | `SCAN_PROVIDER` | `noop` | — |
 | `STORAGE_PROVIDER` | `s3` | — |
@@ -114,7 +114,7 @@ BEGIN
 END $$;
 ```
 
-Then restart the Render API (*Manual Deploy → Restart*, or any env change / deploy). The start command sees no users and runs the baseline seed: Admin on `BOOTSTRAP_ADMIN_MOBILE`, config defaults, categories, banks, MIS/pincode profiles (DRAFT), two example DRAFT cards. Optional: empty the Supabase Storage bucket (uploaded files are orphaned) and flush Render Key Value. Everyone is signed out; sign in with the master code.
+Then restart the Render API (*Manual Deploy → Restart*, or any env change / deploy). The start command sees no users and runs the baseline seed: Admin on `BOOTSTRAP_ADMIN_MOBILE`, config defaults, categories, banks, MIS/pincode profiles (DRAFT), two example DRAFT cards. Optional: empty the Supabase Storage bucket (uploaded files are orphaned) and flush Render Key Value. Everyone is signed out; sign in with the code `123456`.
 
 ## Rotating a secret
 Change it at the place listed above, then redeploy: Render → *Manual Deploy* (API values), or re-run **CI** on `main` (GitHub/Vercel values). Rotating `JWT_*` signs everyone out; never rotate `DATA_ENCRYPTION_KEY` without a re-encryption plan.

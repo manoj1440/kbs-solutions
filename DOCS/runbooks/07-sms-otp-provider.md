@@ -73,8 +73,8 @@ With `OTP_PROVIDER=msg91` the API **refuses to start** in every environment if a
 On Render the three keys are already declared in `render.yaml` (`sync: false` — fill them in the dashboard). `OTP_PROVIDER`
 is pinned to `console` in that file: change that line to `msg91` (commit + deploy) only after the keys are filled.
 
-`OTP_DEV_MASTER_CODE` is unchanged: forbidden in production, must be a non-guessable code in staging. Once SMS works on
-staging, clear it there too so testers log in with real codes.
+The staging default code `123456` stops working as soon as `OTP_PROVIDER=msg91`. `OTP_DEV_MASTER_CODE` is separate: forbidden
+in production, must be a non-guessable code in staging. Once SMS works on staging, clear it there too so testers log in with real codes.
 
 ## 3. First live test (one number)
 1. Use a number you hold that already has a user in that environment.
@@ -90,7 +90,7 @@ staging, clear it there too so testers log in with real codes.
 
 ## 4. Switch back to console
 Set `OTP_PROVIDER=console` and redeploy. The `MSG91_*` values can stay; they are ignored. Remember that
-`NODE_ENV=production` never sends with `console` — on staging, login then needs `OTP_DEV_MASTER_CODE` again.
+`NODE_ENV=production` never sends with `console` — on staging, login then uses the default code `123456` again.
 
 ## Not verified (no provider account, no live send)
 - That MSG91 accepts this exact request for a real account, and what a real success/failure body looks like beyond the

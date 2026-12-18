@@ -5,7 +5,7 @@ import type { Actor } from '../../common/actor';
 import { CryptoService } from '../../common/crypto/crypto.service';
 import { AppError } from '../../common/errors/app-error';
 import { RequestContextStore } from '../../common/request-context';
-import { ENV, type Env } from '../../config/env';
+import { acceptedMasterCodes, ENV, type Env } from '../../config/env';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { OTP_PROVIDER, type OtpProvider } from '../../providers/ports';
 import { AuditService } from '../audit/audit.service';
@@ -17,7 +17,6 @@ import { UsersService } from '../users/users.service';
 
 import { TokenService } from './token.service';
 
-const MASTER_CODE_ALLOWED_ENVS = new Set(['development', 'test', 'staging']);
 /** pg advisory-lock namespace that serialises OTP sends per mobile (F-908 S4). */
 const OTP_SEND_LOCK_NS = 90801;
 
@@ -108,7 +107,7 @@ export class AuthService {
       throw new AppError('AUTH_OTP_LOCKED', 'Too many wrong attempts. Try again later.', undefined, 'RETRY_LATER');
     }
 
-    const masterOk = Boolean(this.env.OTP_DEV_MASTER_CODE) && MASTER_CODE_ALLOWED_ENVS.has(this.env.NODE_ENV) && body.code === this.env.OTP_DEV_MASTER_CODE;
+    const masterOk = acceptedMasterCodes(this.env).includes(body.code);
     const ok = !ch.phantom && (masterOk || this.crypto.safeEqual(ch.codeHash, this.crypto.hashOtp(body.code, ch.id)));
     if (!ok) {
       const after = await this.prisma.client.otpChallenge.findUnique({ where: { id: ch.id }, select: { attempts: true } });

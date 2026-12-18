@@ -1,4 +1,4 @@
-import { assertMasterCodeAllowed, assertProductionProviders, DEFAULT_OTP_PEPPER } from './env';
+import { acceptedMasterCodes, assertMasterCodeAllowed, assertProductionProviders, DEFAULT_OTP_PEPPER } from './env';
 
 describe('F-907 master OTP by environment', () => {
   it('production refuses any master code', () => {
@@ -10,6 +10,13 @@ describe('F-907 master OTP by environment', () => {
       expect(() => assertMasterCodeAllowed({ NODE_ENV: 'staging', OTP_DEV_MASTER_CODE: code })).toThrow();
     }
     expect(() => assertMasterCodeAllowed({ NODE_ENV: 'staging', OTP_DEV_MASTER_CODE: '481927' })).not.toThrow();
+  });
+  it('staging on the console provider also accepts 123456; real SMS, production and other environments never do', () => {
+    expect(acceptedMasterCodes({ NODE_ENV: 'staging', OTP_PROVIDER: 'console', OTP_DEV_MASTER_CODE: '' })).toEqual(['123456']);
+    expect(acceptedMasterCodes({ NODE_ENV: 'staging', OTP_PROVIDER: 'console', OTP_DEV_MASTER_CODE: '481927' })).toEqual(['481927', '123456']);
+    expect(acceptedMasterCodes({ NODE_ENV: 'staging', OTP_PROVIDER: 'msg91', OTP_DEV_MASTER_CODE: '' })).toEqual([]);
+    expect(acceptedMasterCodes({ NODE_ENV: 'production', OTP_PROVIDER: 'console', OTP_DEV_MASTER_CODE: '123456' })).toEqual([]);
+    expect(acceptedMasterCodes({ NODE_ENV: 'development', OTP_PROVIDER: 'console', OTP_DEV_MASTER_CODE: '000000' })).toEqual(['000000']);
   });
   it('development keeps 000000', () => {
     expect(() => assertMasterCodeAllowed({ NODE_ENV: 'development', OTP_DEV_MASTER_CODE: '000000' })).not.toThrow();
