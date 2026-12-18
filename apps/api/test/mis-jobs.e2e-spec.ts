@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
 import { MisJobsService } from '../src/modules/mis/mis-jobs.service';
 import { MisPipelineService } from '../src/modules/mis/mis-pipeline.service';
+import { PayoutEligibilityService } from '../src/modules/payouts/eligibility.service';
 
 import { ADMIN_MOBILE, auth, bootTestApp, idem, loginAs, resetDatabase } from './helpers';
 import { hdfcWorkbook, type MisRowInput, XLSX_TYPE } from './mis-fixture';
@@ -67,6 +68,16 @@ describe('F-508 MIS preview/apply as background jobs (ADR-013, REQ-24 §24.1)', 
     expect(pv.queued).toBeUndefined();
     expect(pv.totals).toMatchObject({ rows: 3, MATCHED: 2, UNMATCHED: 1 });
     await prisma.misImportBatch.update({ where: { id }, data: { stage: 'REJECTED', rejectReason: 'test cleanup' } });
+  });
+
+  it('a small apply that fails part-way ends FAILED, not stuck in APPLYING, and applying again completes it', async () => {
+    const id = await batch(rows.slice(0, 1), 'sync-fail.xlsx');
+    const spy = jest.spyOn(app.get(PayoutEligibilityService), 'evaluateLead').mockRejectedValueOnce(new Error('transaction timed out'));
+    await api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem()).expect(500);
+    spy.mockRestore();
+    expect(await prisma.misImportBatch.findUniqueOrThrow({ where: { id } })).toMatchObject({ stage: 'FAILED', error: 'transaction timed out' });
+    await api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem()).expect(201);
+    expect((await prisma.misImportBatch.findUniqueOrThrow({ where: { id } })).stage).toBe('APPLIED');
   });
 
   it('F-508: above the threshold preview runs as a job: queued response, progress, PREVIEWED with the same report', async () => {

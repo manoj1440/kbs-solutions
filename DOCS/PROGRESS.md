@@ -10,7 +10,9 @@
   - **Live APK 0.2.0, passed:** Manager sign-in, create Telecaller, Manager tabs; Telecaller sign-in, three training modules with video, office-network block, WFH grant and revoke, queue, stats, ID card, profile, public ID page.
   - **Live, also passed:** Advisor sign-up, all 7 onboarding steps (mock identity provider), wrong agent code refused, Admin approval, Advisor tabs; customer list import (5 TEST rows, not allocated: the consent attestation is the owner's).
   - **Staging setting to replace before launch:** `leads.declarations` now holds `TEST:` placeholder texts, so its launch gate shows as set.
-  - **Not finished on the live APK:** the lead form stops at step 3 of 8 (customer PAN), so leads, calling, bank MIS and payouts are untested there.
+  - **Live, also passed:** a dummy lead through all 8 steps (`KBS-L-RK70EXRG`), bank reference saved as unverified, lead visible in Admin, bank MIS file parsed and matched (1 matched, 1 with no KBS lead).
+  - **Bug found on live, fixed in code, not deployed:** applying a bank MIS failed with a 500 after 6.3 s inside the `BankStatusHistory` writes (one round trip per field, Singapore to Seoul, past Prisma's default 5 s transaction limit) and left the batch stuck in `APPLYING` with no retry. History is now one insert, the transaction limit is 30 s, a failed apply ends `FAILED`, and a cut-off `APPLYING` batch offers a retry.
+  - **After the deploy:** open batch `KBS-M-DMVME2XH`, choose Update leads, then test the payout flow. Calling is still untested on the live APK.
   - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 

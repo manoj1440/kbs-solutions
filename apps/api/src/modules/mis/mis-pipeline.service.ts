@@ -283,9 +283,8 @@ export class MisPipelineService {
             await tx.bankStatusSnapshot.create({ data: { leadId, bankId: batch.bankId, firstMatchedAt: batch.uploadedAt, ...data } });
             firstMatches.add(leadId);
           }
-          for (const h of history) {
-            await tx.bankStatusHistory.upsert({ where: { leadId_batchId_field: { leadId, batchId, field: h.field } }, create: { leadId, batchId, misRowId: row.id, field: h.field, oldValue: h.oldValue, newValue: h.newValue, changeKind: h.changeKind, reportedEventDate: h.reportedEventDate, importedAt: batch.uploadedAt, uploaderUserId: batch.uploaderUserId }, update: {} });
-          }
+          // one insert, not one per field: ~35 round trips to a database in another region outlast the transaction
+          await tx.bankStatusHistory.createMany({ data: history.map((h) => ({ leadId, batchId, misRowId: row.id, ...h, importedAt: batch.uploadedAt, uploaderUserId: batch.uploaderUserId })), skipDuplicates: true });
           // verify the linkage that matched (F-407 §3)
           await tx.bankApplicationLinkage.updateMany({ where: { leadId, bankId: batch.bankId, supersededAt: null, verificationStatus: 'UNVERIFIED' }, data: { verificationStatus: 'VERIFIED_BY_MIS_MATCH' } });
           await tx.misRow.update({ where: { id: row.id }, data: { appliedAt: new Date() } });
@@ -296,7 +295,7 @@ export class MisPipelineService {
               ents.forEach((e) => reviewEntitlements.add(e.id));
             }
           }
-        });
+        }, { timeout: 30_000, maxWait: 10_000 });
         if (stale) {
           staleSkipped++;
           staleLeads.add(leadId);

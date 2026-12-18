@@ -67,6 +67,16 @@ export class MisJobsService implements OnModuleInit {
     return { batchId, stage: b.stage, job: this.view(b) };
   }
 
+  /** Small batch: apply inside the request. A failure leaves the batch FAILED (retryable), never stuck in APPLYING. */
+  async applyNow(actor: Actor, batchId: string) {
+    try {
+      return await this.pipeline.apply(actor, batchId);
+    } catch (e) {
+      await this.prisma.client.misImportBatch.updateMany({ where: { id: batchId, stage: 'APPLYING' }, data: { stage: 'FAILED', error: (e as Error).message.slice(0, 1000) } });
+      throw e;
+    }
+  }
+
   /** Validate, claim (one active job per batch) and dispatch. Returns immediately. */
   async trigger(actor: Actor, batchId: string, kind: MisJobKind) {
     const b = await this.prisma.client.misImportBatch.findUnique({ where: { id: batchId } });

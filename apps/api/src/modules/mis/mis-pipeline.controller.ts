@@ -36,7 +36,7 @@ export class MisPipelineController {
   @Audited({ action: 'misBatch.apply', entityType: 'MisImportBatch', entityIdFrom: 'params.id' })
   async apply(@CurrentActor() actor: Actor, @Param('id') id: string) {
     if (await this.jobs.isLarge(id)) return this.jobs.trigger(actor, id, 'APPLY');
-    return this.svc.apply(actor, id);
+    return this.jobs.applyNow(actor, id);
   }
 
   @Post('mis/rows/:id/resolve')

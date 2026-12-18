@@ -61,7 +61,8 @@ export function UploadStatus({ batchId, stage, job: initialJob }: { batchId: str
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   if (job && active(job)) return <Progress key={job.queuedAt ?? 'job'} batchId={batchId} job={job} />;
-  if (!['MAPPED', 'PREVIEWED', 'FAILED'].includes(stage)) return null;
+  // APPLYING without an active job = the apply was cut off (e.g. a server restart); applying again resumes it
+  if (!['MAPPED', 'PREVIEWED', 'APPLYING', 'FAILED'].includes(stage)) return null;
   const retry = async () => {
     setBusy(true);
     setMsg(null);
