@@ -17,7 +17,10 @@
   - **Payout approvals passed on live:** the Manager approved `KBS-PR-QP6CWRWQ` in the APK, then the Admin set a dummy ₹1,500 and approved on the web. The entitlement is reserved at ₹1,500, the audit log has both decisions, and the app shows Approved. A payout request already open in the app does not update by itself and has no pull-to-refresh; it reloads when reopened.
   - **Accounts payment passed on live:** the Accounts user recorded a dummy ₹1,500 payment with a TEST proof image (web, in the emulator's Chrome). The request and the entitlement are Paid and the audit log has `payment.record`. No real money moved.
   - **Full payout chain passed on live:** the Advisor's app shows Total earnings ₹1,500.00, 1 card paid, 0 to claim.
-  - **Still untested on live:** calling customers. It needs the owner's consent attestation on batch `KBS-B-6V2WMZ21` and a WFH grant for the Telecaller.
+  - **Gap found, not fixed:** a customer list imported without the consent tick can never be allocated from the UI. The checkbox exists only before the import, while the list page and the batch page say to confirm consent later. Batch `KBS-B-6V2WMZ21` is stuck this way. The global setting `compliance.callingListConsentConfirmedByCompliance` was left off on purpose.
+  - **Calling setup on live:** a second made-up list `KBS-B-RWB73PN4` (3 TEST customers) was imported with the consent tick, on the owner's instruction, and allocated to the test Telecaller.
+  - **Warning: staging calls are real.** Render has `TELEPHONY_PROVIDER=exotel`, so the Call button dials real numbers. Never press it with TEST numbers.
+  - **Still untested on live:** the Telecaller's customer screens, outcomes and follow-ups (no call needed), and a real call.
   - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 
