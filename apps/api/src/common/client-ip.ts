@@ -18,7 +18,7 @@ export function resolveClientIp(req: Request, hops: number): string {
 }
 
 export interface ClientIpOptions {
-  /** Reverse proxies in front of the API itself (Render's load balancer = 1). */
+  /** Position of the client in X-Forwarded-For, counted from the right (Render = 3: client, Cloudflare, internal 10.x). */
   hops: number;
   /** F-908 S3: shared secret of the web proxy; a request carrying it came through one more trusted hop. */
   proxySecret?: string;

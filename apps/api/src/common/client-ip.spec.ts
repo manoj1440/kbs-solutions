@@ -20,6 +20,13 @@ describe('resolveClientIp (F-301: never trust XFF blindly)', () => {
   });
 });
 
+describe('resolveClientIp behind Render (client, Cloudflare, internal 10.x)', () => {
+  it('finds the phone, not the internal proxy, and ignores a spoofed entry', () => {
+    expect(resolveClientIp(req('203.0.113.9, 172.68.1.1, 10.26.0.1'), 3)).toBe('203.0.113.9');
+    expect(resolveClientIp(req('192.0.2.66, 203.0.113.9, 172.68.1.1, 10.26.0.1'), 3)).toBe('203.0.113.9');
+  });
+});
+
 describe('clientIpOf (F-908 S3: one more hop only for our own web proxy)', () => {
   const viaProxy = (xff: string, secret: string | undefined) =>
     ({ header: (n: string) => (n === 'x-forwarded-for' ? xff : n === 'x-kbs-proxy-secret' ? secret : undefined), socket: { remoteAddress: '10.0.0.1' } }) as unknown as Request;

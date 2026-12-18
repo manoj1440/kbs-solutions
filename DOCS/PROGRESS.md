@@ -7,7 +7,9 @@
 - **Session 30 (staging default OTP, owner request):** while there is no SMS provider, staging accepts the code `123456` for every account: web and app, all roles including Admin, and Advisor sign-up. The rule is in the API only (`acceptedMasterCodes` in `apps/api/src/config/env.ts`), so no app update is needed. It is active only with `NODE_ENV=staging` and `OTP_PROVIDER=console`: switching to MSG91 turns it off and production never has it. The secret `OTP_DEV_MASTER_CODE` on Render keeps working next to it. Local and CI stay on `000000`. Tests: `env.spec.ts`, SEC-12. **Risk accepted for staging:** anyone who knows a registered mobile number can sign in as that person, so keep real customer data off staging.
 
 - **Session 30, later (live staging test):** the owner set the Supabase storage keys on Render, so uploads work (checked with three training videos). Test data added through the Admin UI: a Manager, an Accounts user, agent code `TESTNORTH`, two TEST cards, and three published TEST training modules.
-  - **Not tested on the live APK:** everything after the sign-in code. No Telecaller or Advisor has been created on staging by this test yet.
+  - **Live APK 0.2.0, passed:** Manager sign-in, create Telecaller, Manager tabs; Telecaller sign-in, three training modules with video, office-network block, WFH grant and revoke, queue, stats, ID card, profile, public ID page.
+  - **Not tested on the live APK:** Advisor sign-up and onboarding, leads, calling, payouts.
+  - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 
 - **Session 29, newest (F-908 launch audit: security, polish, DPDP).** This was a user request: "deep analysis, implement, commit and push after verify". Three read-only audits ran first, then the owner made three decisions:

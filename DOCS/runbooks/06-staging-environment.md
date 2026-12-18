@@ -45,7 +45,7 @@ Native app changes: bump `version` in `apps/mobile/app.json`, run **Mobile build
 | `LOG_LEVEL` | `info` | — |
 | `JOBS_INLINE` | `1` | — |
 | `JOBS_DISPATCH` | `local` | — |
-| `TRUST_PROXY_HOPS` | `1` | — |
+| `TRUST_PROXY_HOPS` | `3` | — (Render sends `client, Cloudflare, internal 10.x`; with `1` every caller looked like `10.x`) |
 | `BOOTSTRAP_ADMIN_MOBILE` | first Admin's mobile | personal data — Render dashboard only |
 | `BOOTSTRAP_ADMIN_NAME` | `KBS Admin` | — |
 | `WEB_ORIGIN` | `https://kbs-solutions-eta.vercel.app` | — (set in Render dashboard) |

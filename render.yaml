@@ -22,7 +22,8 @@ services:
       # free plan = one process: run the BullMQ processors and MIS jobs inside the API (no paid worker)
       - { key: JOBS_INLINE, value: "1" }
       - { key: JOBS_DISPATCH, value: local }
-      - { key: TRUST_PROXY_HOPS, value: "1" }
+      # Render sends "client, Cloudflare, internal 10.x": the client is third from the right (checked in the logs 2026-12-18)
+      - { key: TRUST_PROXY_HOPS, value: "3" }
       - { key: BOOTSTRAP_ADMIN_MOBILE, sync: false } # 10-digit mobile of the first Admin (used only when the DB is empty)
       - { key: BOOTSTRAP_ADMIN_NAME, value: KBS Admin }
       - { key: WEB_ORIGIN, sync: false } # https://kbs-solutions-eta.vercel.app
