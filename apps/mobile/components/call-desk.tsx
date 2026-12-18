@@ -67,6 +67,7 @@ export function CallDesk({
   const [dnc, setDnc] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const live = call !== null && LIVE.has(call.providerState);
 
@@ -140,7 +141,7 @@ export function CallDesk({
   const submit = async () => {
     if (!outcome) return;
     setSaving(true);
-    setError(null);
+    setSaveError(null);
     setSaved(null);
     try {
       const body: Record<string, unknown> = {
@@ -167,7 +168,7 @@ export function CallDesk({
       setDnc(false);
       await onChanged();
     } catch (e) {
-      setError(e instanceof ApiClientError ? e.message : 'Could not save the outcome.');
+      setSaveError(e instanceof ApiClientError ? e.message : 'Could not save the outcome.');
     } finally {
       setSaving(false);
     }
@@ -261,12 +262,6 @@ export function CallDesk({
             <Text className="font-medium text-base">Outcome</Text>
           </View>
         </View>
-        {saved ? (
-          <View className="flex-row items-center gap-2 rounded-lg bg-[#E6F4F2] px-3 py-2.5">
-            <Icon name="checkmark-circle-outline" size={16} color={colors.success} />
-            <RNText className="flex-1 font-normal text-sm text-[#115E59]">{saved}</RNText>
-          </View>
-        ) : null}
         <View accessibilityRole="radiogroup" className="gap-2">
           {(Object.keys(OUTCOME_LABELS) as CallOutcome[]).map((k) => (
             <ChoiceRow
@@ -334,6 +329,17 @@ export function CallDesk({
           }
           onPress={() => void submit()}
         />
+        {/* next to the button: at the top of this card both were scrolled out of view on a phone */}
+        {saved ? (
+          <View
+            accessibilityLiveRegion="polite"
+            className="flex-row items-center gap-2 rounded-lg bg-[#E6F4F2] px-3 py-2.5"
+          >
+            <Icon name="checkmark-circle-outline" size={16} color={colors.success} />
+            <RNText className="flex-1 font-normal text-sm text-[#115E59]">{saved}</RNText>
+          </View>
+        ) : null}
+        <ErrorText>{saveError}</ErrorText>
       </Card>
     </View>
   );
