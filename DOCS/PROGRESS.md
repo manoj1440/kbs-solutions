@@ -8,7 +8,9 @@
 
 - **Session 30, later (live staging test):** the owner set the Supabase storage keys on Render, so uploads work (checked with three training videos). Test data added through the Admin UI: a Manager, an Accounts user, agent code `TESTNORTH`, two TEST cards, and three published TEST training modules.
   - **Live APK 0.2.0, passed:** Manager sign-in, create Telecaller, Manager tabs; Telecaller sign-in, three training modules with video, office-network block, WFH grant and revoke, queue, stats, ID card, profile, public ID page.
-  - **Not tested on the live APK:** Advisor sign-up and onboarding, leads, calling, payouts.
+  - **Live, also passed:** Advisor sign-up, all 7 onboarding steps (mock identity provider), wrong agent code refused, Admin approval, Advisor tabs; customer list import (5 TEST rows, not allocated: the consent attestation is the owner's).
+  - **Staging setting to replace before launch:** `leads.declarations` now holds `TEST:` placeholder texts, so its launch gate shows as set.
+  - **Not finished on the live APK:** the lead form stops at step 3 of 8 (customer PAN), so leads, calling, bank MIS and payouts are untested there.
   - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 
