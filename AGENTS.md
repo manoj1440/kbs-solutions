@@ -56,5 +56,7 @@ DOCS/ (everything above)  docker/ (postgres, redis, S3 storage)
 
 `pnpm test` includes DB invariants that expect a baseline-seeded disposable database (zero payout rules, draft HDFC profile). A populated demo database violates those fixture assumptions. Use an isolated test database; never reset demo data merely to make these assertions pass.
 
+**Staging sign-in (Admin number and code):** read `.env.staging-login` in the repo root. It is git-ignored and exists only on the owner's machine; if it is missing, ask the owner. This repository is public, so never commit the number or copy it into docs, tests or PRs.
+
 ## 7. Feature numbering
 - F-0xx foundation/tooling · F-1xx auth/users/config/audit · F-2xx training · F-3xx telecaller ops (network, calling list, calling, sharing) · F-4xx advisor (onboarding, catalogue, leads) · F-5xx MIS · F-6xx payouts/accounts · F-7xx dashboards/notifications · F-8xx web/mobile UX shells & screens · F-9xx hardening/compliance.
