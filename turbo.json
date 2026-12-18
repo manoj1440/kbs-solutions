@@ -47,6 +47,21 @@
       "outputs": [
         "coverage/**"
       ]
+    },
+    "@kbs/db#typecheck": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ]
+    },
+    "@kbs/db#test": {
+      "dependsOn": [
+        "^build",
+        "build"
+      ],
+      "outputs": [
+        "coverage/**"
+      ]
     }
   },
   "globalPassThroughEnv": [
