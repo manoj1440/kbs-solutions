@@ -19,6 +19,14 @@ export const ConfirmCustomerBatchBody = z.object({
 });
 export type ConfirmCustomerBatchBody = z.infer<typeof ConfirmCustomerBatchBody>;
 
+/** Consent given after the import (REQ-21 §21.2): the tick, the source and the permitted use are all required. */
+export const AttestCustomerBatchBody = z.object({
+  consentRepresentationConfirmed: z.literal(true),
+  sourceVendor: z.string().trim().min(1).max(200),
+  permittedUseBasis: z.string().trim().min(1).max(500),
+});
+export type AttestCustomerBatchBody = z.infer<typeof AttestCustomerBatchBody>;
+
 export const ReviewRecordBody = z.object({ action: z.enum(['ACCEPT', 'EXCLUDE']), reason: z.string().min(3).max(500) });
 export type ReviewRecordBody = z.infer<typeof ReviewRecordBody>;
 

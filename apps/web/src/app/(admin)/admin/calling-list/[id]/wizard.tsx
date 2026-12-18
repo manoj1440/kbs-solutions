@@ -145,6 +145,7 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
       setBusy(false);
     }
   };
+  const allocationText = (a: AllocationRun) => `${a.assigned} record(s) allocated, ${a.unassigned} unassigned.${a.blockedReason === 'NO_ELIGIBLE_TELECALLER' ? ' No active, training-complete Telecaller is available yet.' : ''}`;
   const confirm = async () => {
     setBusy(true);
     setMsg(null);
@@ -153,10 +154,26 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
       const fresh = await clientApi.get<BatchDetail>(`/calling-list/batches/${batch.id}`);
       setBatch(fresh.data);
       const a = r.data.allocation;
-      setMsg({ ok: true, text: a.ran ? `Imported. ${a.assigned} record(s) allocated, ${a.unassigned} unassigned.${a.blockedReason === 'NO_ELIGIBLE_TELECALLER' ? ' No active, training-complete Telecaller is available yet.' : ''}` : `Imported. Allocation not run: ${a.blockedReason === 'COMPLIANCE_NOT_CONFIRMED' ? 'calling-list consent is not confirmed (compliance confirmation or per-batch attestation required).' : a.blockedReason}` });
+      setMsg({ ok: true, text: a.ran ? `Imported. ${allocationText(a)}` : `Imported. Allocation not run: ${a.blockedReason === 'COMPLIANCE_NOT_CONFIRMED' ? 'calling-list consent is not confirmed (compliance confirmation or per-batch attestation required).' : a.blockedReason}` });
       router.refresh();
     } catch (e) {
       fail(e, 'Could not confirm.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** A list imported without consent: record it now, and the waiting rows are allocated. */
+  const confirmConsent = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await clientApi.post<BatchDetail & { allocation: AllocationRun }>(`/calling-list/batches/${batch.id}/consent`, { consentRepresentationConfirmed: true, sourceVendor: vendor, permittedUseBasis: basis });
+      const fresh = await clientApi.get<BatchDetail>(`/calling-list/batches/${batch.id}`);
+      setBatch(fresh.data);
+      setMsg({ ok: true, text: `Consent confirmed. ${allocationText(r.data.allocation)}` });
+      router.refresh();
+    } catch (e) {
+      fail(e, 'Could not confirm consent.');
     } finally {
       setBusy(false);
     }
@@ -180,6 +197,24 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
   const v = batch.totals?.validation;
   const vTotal = v ? v.accepted + v.needsReview + v.excluded : 0;
   const alloc = batch.allocation;
+  const consentComplete = attest && vendor.trim() !== '' && basis.trim() !== '';
+  const consentFields = (
+    <>
+      <label className="flex items-start gap-2 text-sm text-foreground">
+        <input id="attest" type="checkbox" className="mt-0.5 size-4 shrink-0 accent-stone-900" checked={attest} onChange={(e) => setAttest(e.target.checked)} />I confirm this list was obtained with customer consent / a permitted use basis.
+      </label>
+      {attest ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Source / vendor" htmlFor="vendor">
+            <Input id="vendor" maxLength={200} value={vendor} onChange={(e) => setVendor(e.target.value)} />
+          </Field>
+          <Field label="Permitted-use basis" htmlFor="basis">
+            <Input id="basis" maxLength={500} value={basis} onChange={(e) => setBasis(e.target.value)} />
+          </Field>
+        </div>
+      ) : null}
+    </>
+  );
   return (
     <div className="grid gap-6">
       <PageHeader
@@ -282,23 +317,11 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
                   <Callout tone="warning" icon={ShieldAlert}>
                     Compliance has not confirmed calling-list consent globally. Attest for this batch to allow allocation, or import now and allocate later (REQ-21 §21.2).
                   </Callout>
-                  <label className="flex items-start gap-2 text-sm text-foreground">
-                    <input id="attest" type="checkbox" className="mt-0.5 size-4 shrink-0 accent-stone-900" checked={attest} onChange={(e) => setAttest(e.target.checked)} />I confirm this list was obtained with customer consent / a permitted use basis.
-                  </label>
-                  {attest ? (
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <Field label="Source / vendor" htmlFor="vendor">
-                        <Input id="vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
-                      </Field>
-                      <Field label="Permitted-use basis" htmlFor="basis">
-                        <Input id="basis" value={basis} onChange={(e) => setBasis(e.target.value)} />
-                      </Field>
-                    </div>
-                  ) : null}
+                  {consentFields}
                 </>
               )}
               <div>
-                <Button disabled={busy || (attest && (!vendor || !basis))} onClick={confirm}>
+                <Button disabled={busy || (attest && !consentComplete)} onClick={confirm}>
                   <CheckCircle2 />
                   {busy ? 'Importing…' : `Import ${v.accepted + v.needsReview + v.excluded} rows`}
                 </Button>
@@ -339,9 +362,18 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
                 </div>
               ) : null}
               {!batch.allocationAllowed ? (
-                <Callout tone="danger" icon={ShieldAlert}>
-                  Allocation blocked: calling-list consent not confirmed (compliance setting off and no per-batch attestation).
-                </Callout>
+                <div className="grid gap-3">
+                  <Callout tone="warning" icon={ShieldAlert}>
+                    These customers cannot be called yet: consent is not confirmed for this list. Confirm it here to assign them to Telecallers.
+                  </Callout>
+                  {consentFields}
+                  <div>
+                    <Button disabled={busy || !consentComplete} onClick={confirmConsent}>
+                      <ShieldCheck />
+                      {busy ? 'Confirming…' : 'Confirm consent'}
+                    </Button>
+                  </div>
+                </div>
               ) : alloc && alloc.unassigned > 0 ? (
                 <div>
                   <Button disabled={busy} onClick={allocate}>

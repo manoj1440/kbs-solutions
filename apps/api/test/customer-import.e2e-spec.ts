@@ -97,11 +97,22 @@ describe('F-303 customer list import + F-305 allocation', () => {
     const c = await makeTrainedTelecaller('00003');
     const untrained = await setupManagerAndTelecaller(app, prisma, '00004');
 
-    // per-batch attestation is recorded on the batch, then run
-    await prisma.customerImportBatch.update({ where: { id: batchId }, data: { consentRepresentationConfirmed: true, sourceVendor: 'Vendor X', permittedUseBasis: 'consented marketing list' } });
-    const run = await api().post(`/api/v1/calling-list/batches/${batchId}/allocate`).set(auth(adminToken)).set('idempotency-key', idem()).expect(201);
-    expect(run.body.data).toMatchObject({ ran: true, assigned: 10, unassigned: 0, algorithm: 'ROUND_ROBIN_EQUAL' });
-    expect(run.body.data.perTelecaller).toEqual({ [a.telecallerId]: 4, [b.telecallerId]: 3, [c.telecallerId]: 3 });
+    // consent given after the import: all three parts are required, only the Admin may give it, and it allocates the waiting rows
+    const consent = { consentRepresentationConfirmed: true, sourceVendor: 'Vendor X', permittedUseBasis: 'consented marketing list' };
+    const attest = (token: string, body: object, id = batchId) => api().post(`/api/v1/calling-list/batches/${id}/consent`).set(auth(token)).set('idempotency-key', idem()).send(body);
+    await attest(adminToken, { ...consent, consentRepresentationConfirmed: false }).expect(400);
+    await attest(adminToken, { ...consent, permittedUseBasis: ' ' }).expect(400);
+    await attest(a.manager.accessToken, consent).expect(403);
+    await attest(adminToken, consent, '00000000-0000-7000-8000-000000000000').expect(404);
+    expect(await prisma.callingRecord.count({ where: { batchId, assignedTelecallerUserId: { not: null } } })).toBe(0);
+    const run = await attest(adminToken, consent).expect(201);
+    expect(run.body.data).toMatchObject({ ...consent, allocationAllowed: true });
+    const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: 'customerBatch.consent', entityId: batchId, after: { path: ['assigned'], equals: 10 } } });
+    expect(audit.after).toMatchObject(consent);
+    await attest(adminToken, { ...consent, sourceVendor: 'Someone else' }).expect(409); // recorded once, never overwritten
+    expect((await prisma.customerImportBatch.findUniqueOrThrow({ where: { id: batchId } })).sourceVendor).toBe('Vendor X');
+    expect(run.body.data.allocation).toMatchObject({ ran: true, assigned: 10, unassigned: 0, algorithm: 'ROUND_ROBIN_EQUAL' });
+    expect(run.body.data.allocation.perTelecaller).toEqual({ [a.telecallerId]: 4, [b.telecallerId]: 3, [c.telecallerId]: 3 });
     expect(await prisma.callingRecord.count({ where: { assignedTelecallerUserId: untrained.telecallerId } })).toBe(0);
     expect(await prisma.allocationEvent.count({ where: { batchId, reason: 'AUTO_ALLOCATION' } })).toBe(10);
     expect(await prisma.notification.count({ where: { kind: 'ASSIGNMENT_NEW' } })).toBe(3);
@@ -141,6 +152,8 @@ describe('F-303 customer list import + F-305 allocation', () => {
     const created = await api().post('/api/v1/calling-list/batches').set(auth(adminToken)).set('idempotency-key', idem()).send({ fileId }).expect(201);
     expect(created.body.data.headerMapping.confirmed).toEqual({ name: 'Customer Name', mobile: 'Mobile No', pincode: 'PIN', pan: 'Pan No' });
     const id2 = created.body.data.id as string;
+    // consent on its own never replaces the import step
+    await api().post(`/api/v1/calling-list/batches/${id2}/consent`).set(auth(adminToken)).set('idempotency-key', idem()).send({ consentRepresentationConfirmed: true, sourceVendor: 'Vendor X', permittedUseBasis: 'consented list' }).expect(409);
     expect(created.body.data.totals.validation).toMatchObject({ accepted: 1, excluded: 2, byIssue: { DUPLICATE_OF_EXISTING: 1, SUPPRESSED: 1 } });
     const confirmed = await api().post(`/api/v1/calling-list/batches/${id2}/confirm`).set(auth(adminToken)).set('idempotency-key', idem()).send({ consentRepresentationConfirmed: true, sourceVendor: 'Vendor X', permittedUseBasis: 'consented list' }).expect(201);
     expect(confirmed.body.data.allocation).toMatchObject({ ran: true, assigned: 1 });

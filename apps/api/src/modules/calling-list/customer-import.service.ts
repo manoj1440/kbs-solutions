@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  type AttestCustomerBatchBody,
   type ConfirmCustomerBatchBody,
   type CustomerHeaderMapping,
   makePublicRef,
@@ -255,6 +256,19 @@ export class CustomerImportService {
     RequestContextStore.audit({ entityId: id, after: { imported: report.accepted, needsReview: report.needsReview, excluded: report.excluded, attested } });
 
     const allocation = await this.allocation.allocateBatchIfAllowed(actor, id);
+    return { ...(await this.get(id)), allocation };
+  }
+
+  /** Consent for a list that was imported without it (REQ-21 §21.2). Recorded once, then the waiting rows are allocated. */
+  async attest(actor: Actor, id: string, body: AttestCustomerBatchBody) {
+    const { count } = await this.prisma.client.customerImportBatch.updateMany({ where: { id, status: 'IMPORTED', consentRepresentationConfirmed: false }, data: body });
+    if (!count) {
+      const batch = await this.get(id); // 404 when unknown
+      throw new AppError('CONFLICT', batch.consentRepresentationConfirmed ? 'Consent is already confirmed for this list.' : 'Import this list first.');
+    }
+    const allocation = await this.allocation.allocateBatchIfAllowed(actor, id);
+    // after the allocation, which sets its own audit fields: the entry must keep what was attested
+    RequestContextStore.audit({ entityId: id, after: { ...body, assigned: allocation.assigned, unassigned: allocation.unassigned } });
     return { ...(await this.get(id)), allocation };
   }
 

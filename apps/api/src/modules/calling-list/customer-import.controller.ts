@@ -1,4 +1,4 @@
-import { ConfirmCustomerBatchBody, CreateCustomerBatchBody, CustomerHeaderMapping, PaginationQuery, ReviewRecordBody } from '@kbs/shared';
+import { AttestCustomerBatchBody, ConfirmCustomerBatchBody, CreateCustomerBatchBody, CustomerHeaderMapping, PaginationQuery, ReviewRecordBody } from '@kbs/shared';
 import { Body, Controller, Get, Param, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 
@@ -53,6 +53,14 @@ export class CustomerImportController {
   @Audited({ action: 'customerBatch.confirm', entityType: 'CustomerImportBatch', entityIdFrom: 'id' })
   confirm(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() raw: unknown) {
     return this.svc.confirm(actor, id, ConfirmCustomerBatchBody.parse(raw ?? {}));
+  }
+
+  @Post('batches/:id/consent')
+  @RequirePermission('CUSTOMER_LIST_IMPORT')
+  @Idempotent()
+  @Audited({ action: 'customerBatch.consent', entityType: 'CustomerImportBatch', entityIdFrom: 'id' })
+  consent(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() raw: unknown) {
+    return this.svc.attest(actor, id, AttestCustomerBatchBody.parse(raw));
   }
 
   @Get('batches/:id/rows')
