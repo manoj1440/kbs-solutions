@@ -13,6 +13,7 @@ const OUT = join(HERE, '../../api/scripts/uat/.out');
 const shots = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(OUT, 'screens');
 mkdirSync(shots, { recursive: true });
 const BASE = process.env.UAT_WEB_URL ?? 'http://localhost:3000';
+const OTP = process.env.UAT_OTP ?? '000000'; // 123456 when the API runs with NODE_ENV=staging
 const state = JSON.parse(readFileSync(join(OUT, 'state.json'), 'utf8'));
 const L = state.ids.leads;
 const R = state.ids.requests;
@@ -38,7 +39,7 @@ async function as(mobile) {
   await page.locator('input').first().fill(mobile);
   await page.getByRole('button', { name: /otp/i }).click();
   await page.getByLabel('Digit 1').waitFor();
-  for (let i = 1; i <= 6; i++) await page.getByLabel(`Digit ${i}`).fill('0');
+  for (let i = 1; i <= 6; i++) await page.getByLabel(`Digit ${i}`).fill(OTP[i - 1]);
   await page.getByRole('button', { name: /verify|log in|continue/i }).click().catch(() => undefined);
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 });
   return { ctx, page };

@@ -1,6 +1,7 @@
 # UAT-01 S14 — Telecaller Tara (t1): own queue, own stats (3 calls, 2 connected), official ID. No earnings anywhere.
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000021'}
 ---
 - launchApp:
@@ -20,7 +21,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Calling queue"
 - assertNotVisible: "Total earnings"
 - tapOn: "My stats"

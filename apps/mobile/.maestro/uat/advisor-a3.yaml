@@ -1,6 +1,7 @@
 # UAT-01 S14 — Advisor Aman (a3): nothing paid yet, 1 card to claim, 1 in progress (approved, awaiting payment).
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000033'}
 ---
 - launchApp:
@@ -20,7 +21,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Home"
 - assertVisible: "Aman Advisor"
 - assertVisible: "₹0.00"

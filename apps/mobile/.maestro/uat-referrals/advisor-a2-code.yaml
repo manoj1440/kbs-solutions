@@ -1,6 +1,7 @@
 # UAT-01 S20 (F-824) — Advisor Anita: her own Agent Code (issued by the Admin) with a share button; nobody has used it yet.
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000032'}
 ---
 - launchApp:
@@ -20,7 +21,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Home"
 - scrollUntilVisible:
     element: "My team"

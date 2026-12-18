@@ -26,7 +26,7 @@ let n = 0;
 for (const f of readdirSync(FLOWS).filter((x) => x.endsWith('.yaml')).sort()) {
   const key = f.replace('.yaml', '');
   sql('DELETE FROM "OtpChallenge"'); // test-only: resend cooldown / hourly limit
-  const r = spawnSync('maestro', ['test', join(FLOWS, f)], { encoding: 'utf8' });
+  const r = spawnSync('maestro', ['test', '-e', `OTP=${process.env.UAT_OTP ?? '000000'}`, join(FLOWS, f)], { encoding: 'utf8' });
   const failed = (r.stdout + r.stderr).split('\n').filter((l) => /FAILED|Assertion is false/.test(l)).join(' ').slice(0, 300);
   check(`${REFS ? 'S20' : SELLS ? 'S17' : 'S14'}-${String(++n).padStart(2, '0')}`, TITLES[key] ?? key, r.status === 0, failed);
 }

@@ -13,7 +13,7 @@ const R = state.ids.requests;
 // ── no session / bad session ──
 await denied('S11-01', 'Without signing in nothing is readable', () => call('GET', '/leads'), 401);
 await denied('S11-02', 'A made-up token is refused', () => call('GET', '/leads', { as: 'not-a-real-token' }), 401);
-await denied('S11-03', 'A wrong OTP is refused', async () => { sql(`DELETE FROM "OtpChallenge" WHERE mobile = '+919800000031'`); const r = await call('POST', '/auth/otp/request', { body: { mobile: '9800000031', purpose: 'LOGIN' } }); await call('POST', '/auth/otp/verify', { body: { challengeId: r.challengeId, code: '123456', platform: 'ANDROID' } }); }, [400, 401]);
+await denied('S11-03', 'A wrong OTP is refused', async () => { sql(`DELETE FROM "OtpChallenge" WHERE mobile = '+919800000031'`); const r = await call('POST', '/auth/otp/request', { body: { mobile: '9800000031', purpose: 'LOGIN' } }); await call('POST', '/auth/otp/verify', { body: { challengeId: r.challengeId, code: '135792', platform: 'ANDROID' } }); }, [400, 401]);
 await denied('S11-04', 'A second OTP inside the resend wait is refused, with the seconds left', async () => { await call('POST', '/auth/otp/request', { body: { mobile: '9800000031', purpose: 'LOGIN' } }); }, [400, 429], 'AUTH_OTP_RESEND_TOO_SOON');
 sql(`DELETE FROM "OtpChallenge"`); // test-only: this run has asked for more codes from one address than the hourly limit allows
 const unknown = await call('POST', '/auth/otp/request', { body: { mobile: '9811199999', purpose: 'LOGIN' } }).catch((e) => ({ err: e.status }));

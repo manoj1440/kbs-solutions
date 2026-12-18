@@ -1,6 +1,7 @@
 # UAT-01 S17 (F-823) — Manager South sells: "My sales" → the Advisor screens with their own figures → back to the team.
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000012'}
 ---
 - launchApp:
@@ -20,7 +21,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Team calling today"
 - tapOn: "My sales"
 - assertVisible: "Total earnings"

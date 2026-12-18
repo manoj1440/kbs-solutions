@@ -3,6 +3,7 @@
 # With a real identity provider (runbook 09) the identity step opens the provider's page instead; run that by hand.
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'} # 123456 on an API with NODE_ENV=staging
   NEW_ADVISOR_MOBILE: ${NEW_ADVISOR_MOBILE || '9555999099'} # override: maestro test -e NEW_ADVISOR_MOBILE=98xxxxxxxx …
 ---
 - launchApp:
@@ -18,7 +19,7 @@ env:
 - tapOn: "98765 43210"
 - inputText: ${NEW_ADVISOR_MOBILE}
 - tapOn: "Send code"
-- inputText: "000000" # the sixth digit verifies by itself
+- inputText: ${OTP} # the sixth digit verifies by itself
 - assertVisible: "Step 1 of 7"
 - tapOn: "As on your bank account"
 - inputText: "Flow Test Advisor"
@@ -27,7 +28,9 @@ env:
 - hideKeyboard
 - tapOn: "Continue"
 - assertVisible: "Step 2 of 7"
-- tapOn: "I consent and accept the terms"
+- tapOn: "I agree to KBS verifying my identity.*" # F-908: two separate consents
+- tapOn: "I have read the privacy notice.*"
+- tapOn: "Continue"
 - assertVisible: "Step 3 of 7"
 - tapOn: "Start verification"
 - tapOn: "Paste the provider's completion code"

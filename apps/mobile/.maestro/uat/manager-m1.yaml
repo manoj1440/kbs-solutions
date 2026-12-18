@@ -1,6 +1,7 @@
 # UAT-01 S14 — Manager North (m1): team calling today 6 attempts / 5 connected; Advisors Arjun + Anita with exact paid amounts.
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000011'}
 ---
 - launchApp:
@@ -20,7 +21,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Team calling today"
 - assertVisible: "Call attempts"
 - tapOn: "Advisors"

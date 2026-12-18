@@ -1,6 +1,7 @@
 # UAT-01 S14 — Advisor Arjun (a1): ₹3,000.00 earned on 2 paid cards, nothing left to claim, request Paid.
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000031'}
 ---
 - launchApp:
@@ -20,7 +21,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Home"
 - assertVisible: "Arjun Advisor"
 - assertVisible: "Total earnings"

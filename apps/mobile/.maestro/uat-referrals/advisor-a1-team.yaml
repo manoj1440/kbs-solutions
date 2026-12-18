@@ -2,6 +2,7 @@
 # his share on Bina's activated card is paid through KBS (₹300.00 on top of his own ₹3,000.00).
 appId: com.kbs.dsa
 env:
+  OTP: ${OTP || '000000'}
   MOBILE: ${MOBILE || '9800000031'}
 ---
 - launchApp:
@@ -21,7 +22,7 @@ env:
 - inputText: ${MOBILE}
 - tapOn: "Send code"
 - assertVisible: "Enter the code"
-- inputText: "000000"
+- inputText: ${OTP}
 - assertVisible: "Home"
 - assertVisible: "₹3,300.00"
 - scrollUntilVisible:
