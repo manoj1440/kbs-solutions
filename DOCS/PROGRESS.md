@@ -20,7 +20,9 @@
   - **Gap found, not fixed:** a customer list imported without the consent tick can never be allocated from the UI. The checkbox exists only before the import, while the list page and the batch page say to confirm consent later. Batch `KBS-B-6V2WMZ21` is stuck this way. The global setting `compliance.callingListConsentConfirmedByCompliance` was left off on purpose.
   - **Calling setup on live:** a second made-up list `KBS-B-RWB73PN4` (3 TEST customers) was imported with the consent tick, on the owner's instruction, and allocated to the test Telecaller.
   - **Warning: staging calls are real.** Render has `TELEPHONY_PROVIDER=exotel`, so the Call button dials real numbers. Never press it with TEST numbers.
-  - **Still untested on live:** the Telecaller's customer screens, outcomes and follow-ups (no call needed), and a real call.
+  - **Telecaller flow passed on live, no call placed:** the queue shows the 3 assigned customers with masked numbers; Interested (with a card), Callback / follow-up (next day) and Declined were saved. The follow-up is under Follow-ups and the declined customer moved to History as read-only.
+  - **Small gap, not fixed:** after Save outcome, the "Outcome saved" message appears above the visible part of the customer screen.
+  - **Still untested on live:** a real call through Exotel (needs phone numbers the owner controls).
   - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 
