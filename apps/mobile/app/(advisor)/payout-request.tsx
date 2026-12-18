@@ -1,13 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 
-import { PayoutRequestDetail } from '@/components/payout-request-detail';
-import { AppBar, Screen } from '@/components/ui';
+import { PayoutRequestScreen } from '@/components/payout-request-detail';
 
 export default function AdvisorPayoutRequestScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return (
-    <Screen scroll header={<AppBar title="Payout request" />}>
-      <PayoutRequestDetail key={id} id={id} />
-    </Screen>
-  );
+  return <PayoutRequestScreen id={id} />;
 }

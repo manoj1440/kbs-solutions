@@ -1,10 +1,11 @@
 import { ApiClientError, formatDateTime, formatInr } from '@kbs/shared';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Text as RNText, View } from 'react-native';
+import { type ReactNode, useCallback, useState } from 'react';
+import { AppState, Text as RNText, View } from 'react-native';
 
 import { PayoutStateBadge } from '@/components/status';
 import {
+  AppBar,
   Appear,
   Badge,
   Button,
@@ -17,6 +18,7 @@ import {
   Input,
   KeyValue,
   Muted,
+  Screen,
   SectionHeader,
   Skeleton,
   Text,
@@ -89,12 +91,21 @@ interface Approval {
   at: string;
 }
 
-/** F-603/F-604 — itemised request with MIS evidence, the two approval rows, payment status, and the actions the viewer may take. */
-export function PayoutRequestDetail({ id }: { id: string }) {
+/**
+ * F-603/F-604 — the payout request screen (Advisor and Manager): itemised request with MIS evidence, the two approval rows,
+ * payment status, and the actions the viewer may take. Others decide while it is open: pull to refresh, and reload on return to the app.
+ */
+export function PayoutRequestScreen({ id }: { id: string }) {
+  // hidden tab, stays mounted: keyed by id so nothing from the previous request is shown or submitted
+  return <PayoutRequestView key={id} id={id} />;
+}
+
+function PayoutRequestView({ id }: { id: string }) {
   const [r, setR] = useState<PayoutRequestDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async () => {
     try {
       setR((await api.get<PayoutRequestDto>(`/payouts/requests/${id}`)).data);
@@ -120,16 +131,35 @@ export function PayoutRequestDetail({ id }: { id: string }) {
   useFocusEffect(
     useCallback(() => {
       void load();
+      const sub = AppState.addEventListener('change', (s) => {
+        if (s === 'active') void load();
+      });
+      return () => sub.remove();
     }, [load]),
   );
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
+  const screen = (body: ReactNode) => (
+    <Screen
+      scroll
+      header={<AppBar title="Payout request" />}
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+    >
+      {body}
+    </Screen>
+  );
   if (!r) {
-    if (error) return <ErrorState message={error} onRetry={() => void load()} />;
-    return (
+    if (error) return screen(<ErrorState message={error} onRetry={() => void load()} />);
+    return screen(
       <View accessibilityLabel="Loading" className="gap-4">
         <Skeleton className="h-44 w-full rounded-xl" />
         <Skeleton className="h-32 w-full rounded-xl" />
         <Skeleton className="h-40 w-full rounded-xl" />
-      </View>
+      </View>,
     );
   }
   const row = (label: string, a: Approval | null, pending: boolean, last?: boolean) => (
@@ -175,7 +205,7 @@ export function PayoutRequestDetail({ id }: { id: string }) {
       )}
     </View>
   );
-  return (
+  return screen(
     <View className="gap-4">
       <Appear>
         <View className="rounded-2xl bg-white p-5" style={shadow.sm}>
@@ -388,6 +418,6 @@ export function PayoutRequestDetail({ id }: { id: string }) {
           </Card>
         </Appear>
       ))}
-    </View>
+    </View>,
   );
 }
