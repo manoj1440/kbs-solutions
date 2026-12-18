@@ -15,7 +15,8 @@
   - **Verified on live after the deploy:** batch `KBS-M-DMVME2XH` applied through Update leads (1 lead updated), the Advisor sees the bank status and 1 card to claim, payout request `KBS-PR-QP6CWRWQ` submitted, Admin has no Approve button before the Manager decides.
   - **Client IP fix is live:** audit entries now record a public address. `TRUST_PROXY_HOPS` was set to 3 by hand in Render: the Blueprint does not sync on push (last sync two months ago), so every `render.yaml` value change needs the same step.
   - **Payout approvals passed on live:** the Manager approved `KBS-PR-QP6CWRWQ` in the APK, then the Admin set a dummy ₹1,500 and approved on the web. The entitlement is reserved at ₹1,500, the audit log has both decisions, and the app shows Approved. A payout request already open in the app does not update by itself and has no pull-to-refresh; it reloads when reopened.
-  - **Still untested on live:** Accounts recording the payment, the Advisor's paid total, calling.
+  - **Accounts payment passed on live:** the Accounts user recorded a dummy ₹1,500 payment with a TEST proof image (web, in the emulator's Chrome). The request and the entitlement are Paid and the audit log has `payment.record`. No real money moved.
+  - **Still untested on live:** the Advisor's paid total in the app, calling.
   - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 
