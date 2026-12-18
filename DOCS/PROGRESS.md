@@ -14,7 +14,8 @@
   - **Bug found on live, fixed and deployed (`54fe576`):** applying a bank MIS failed with a 500 after 6.3 s inside the `BankStatusHistory` writes (one round trip per field, Singapore to Seoul, past Prisma's default 5 s transaction limit) and left the batch stuck in `APPLYING` with no retry. History is now one insert, the transaction limit is 30 s, a failed apply ends `FAILED`, and a cut-off `APPLYING` batch offers a retry.
   - **Verified on live after the deploy:** batch `KBS-M-DMVME2XH` applied through Update leads (1 lead updated), the Advisor sees the bank status and 1 card to claim, payout request `KBS-PR-QP6CWRWQ` submitted, Admin has no Approve button before the Manager decides.
   - **Client IP fix is live:** audit entries now record a public address. `TRUST_PROXY_HOPS` was set to 3 by hand in Render: the Blueprint does not sync on push (last sync two months ago), so every `render.yaml` value change needs the same step.
-  - **Still untested on the live APK:** Manager approval, Admin amount, Accounts payment, calling.
+  - **Payout approvals passed on live:** the Manager approved `KBS-PR-QP6CWRWQ` in the APK, then the Admin set a dummy ₹1,500 and approved on the web. The entitlement is reserved at ₹1,500, the audit log has both decisions, and the app shows Approved. A payout request already open in the app does not update by itself and has no pull-to-refresh; it reloads when reopened.
+  - **Still untested on live:** Accounts recording the payment, the Advisor's paid total, calling.
   - **Bug found:** `TRUST_PROXY_HOPS=1` made the API record Render's internal `10.x` address for every caller, so an office network could never match and signed-out callers shared one rate limit. Set to `3` in `render.yaml`; **live only after the next push and deploy**.
   - The UAT suite now runs against a staging-mode API (`UAT_OTP` / `OTP`).
 
