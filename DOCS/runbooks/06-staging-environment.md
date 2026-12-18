@@ -64,8 +64,8 @@ Native app changes: bump `version` in `apps/mobile/app.json`, run **Mobile build
 | `S3_ENDPOINT` | `https://wmbmlvaivnfokisweiul.storage.supabase.co/storage/v1/s3` | — |
 | `S3_REGION` | `ap-northeast-2` | — |
 | `S3_BUCKET` | `kbs-private` | — |
-| `S3_ACCESS_KEY` | **not set yet** | **secret** — create in Supabase → Storage → S3 → *New access key*; uploads fail until set |
-| `S3_SECRET_KEY` | **not set yet** | **secret** — same |
+| `S3_ACCESS_KEY` | set 2026-12-18 | **secret** — Supabase → Storage → S3 → *New access key*; every upload fails without it |
+| `S3_SECRET_KEY` | set 2026-12-18 | **secret** — same; Supabase shows it only once |
 | `S3_FORCE_PATH_STYLE` | `1` | — |
 | `RENDER_GIT_COMMIT` | set by Render | — (reported by `/health`) |
 
