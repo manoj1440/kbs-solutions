@@ -17,7 +17,7 @@ Next.js shows `loading.tsx` for a new page, not for a new query on the same page
 - table cells, `MiniStat`, `StatCard`, `EmptyState` and pagination: automatic;
 - anything else that shows results: add `data-skeleton="text"` (a figure or line) or `data-skeleton="block"` (a chart or list).
 
-Screen readers get `aria-busy` and "Loading results…". Reduced motion stops the pulse. After 30 seconds without an answer the last results come back.
+Screen readers get `aria-busy` and "Loading results…". Reduced motion stops the pulse. After 90 seconds (longer than the API needs to wake up) without an answer the last results come back.
 
 ## App: the four lists that filter on the server
 My leads, Cards, the calling queue and Payout approvals remember which filter their rows belong to (`shown`) and show `SkeletonList` until it equals the chosen one. An answer to an earlier filter that arrives late is dropped; before, My leads and Cards could show it under the new filter.
