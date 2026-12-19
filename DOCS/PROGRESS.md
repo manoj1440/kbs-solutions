@@ -2,7 +2,12 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-19, session 33)
+## Current state (as of 2026-12-19, session 34)
+
+- **Session 34 (F-827, owner request): skeletons while filtered results load, on every web page and app list.** Design and how to mark new figures: `DOCS/features/F-827-filter-skeletons.md`.
+  - **Web:** one hook in `WorkspaceShell` covers every Admin, Manager and Accounts page; the filters stay and the old rows and figures become placeholders of the same size until the new results arrive.
+  - **App:** My leads, Cards, the calling queue and Payout approvals show placeholders for every new filter or search. A late answer to an earlier filter is dropped.
+  - **Tests:** new e2e `filter-skeletons` filters 22 pages on desktop and phone with the server's answer held back, and fails if an old figure can still be read. It found old figures on the reports that the first version had missed. Web e2e 116 passed, 2 skipped; unit tests, types and lint pass. The app screens have no automated test.
 
 - **Session 33 (F-826, owner request): MIS stays in the Admin panel.** Managers, Advisors, Telecallers and Accounts read the lead's status and everything about the lead, and nothing about the upload behind it. Rules: `DOCS/features/F-826-mis-admin-only.md`.
   - **Where:** cut in the API (`seesMisSource`, `apps/api/src/common/mis-source.ts`), so the data is not sent, not only hidden. Plain wording now lives in `@kbs/shared`; `lib/bank-text.ts` is gone. Migration `20261219120000_plain_bank_status_text` reworded stored messages.
