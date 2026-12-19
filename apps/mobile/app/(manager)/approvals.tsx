@@ -1,6 +1,6 @@
 import { ApiClientError, formatDateTime, formatInr } from '@kbs/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, RefreshControl, Text as RNText, View } from 'react-native';
 
 import { PayoutStateBadge } from '@/components/status';
@@ -106,19 +106,23 @@ export default function ManagerApprovals() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState<boolean | null>(null);
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
     try {
-      setRows(
-        (await api.get<Row[]>(`/payouts/requests?pageSize=100${mine ? '&awaitingMe=true' : ''}`))
-          .data,
+      const r = await api.get<Row[]>(
+        `/payouts/requests?pageSize=100${mine ? '&awaitingMe=true' : ''}`,
       );
+      if (request !== latest.current) return; // the other tab is on its way
+      setRows(r.data);
+      setLoaded(mine);
     } catch (e) {
+      if (request !== latest.current) return;
       setError(e instanceof ApiClientError ? e.message : 'Could not load approvals.');
     } finally {
-      setLoading(false);
-      setLoaded(mine);
+      if (request === latest.current) setLoading(false);
     }
   }, [mine]);
   useFocusEffect(
@@ -166,7 +170,7 @@ export default function ManagerApprovals() {
               onChange={(k) => setMine(k === 'mine')}
             />
             {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
-            {!ready ? <SkeletonList rows={2} /> : null}
+            {!ready && !(error && !loading) ? <SkeletonList rows={2} /> : null}
           </View>
         }
         ListEmptyComponent={

@@ -163,7 +163,11 @@ export default function TelecallerHome() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [now, setNow] = useState(0);
-  const [loadedTab, setLoadedTab] = useState<QueueTab | null>(null);
+  const params = new URLSearchParams({ tab, pageSize: String(PAGE_SIZE) });
+  if (search.trim()) params.set('search', search.trim());
+  const query = params.toString();
+  /** Tab and search the rows on screen belong to; anything else shows placeholders until its own rows arrive (F-827). */
+  const [shown, setShown] = useState<string | null>(null);
 
   // Pages shown so far. Every load fetches all of them again: customers leave the list as they are worked, so asking only
   // for the next page would skip some.
@@ -176,11 +180,9 @@ export default function TelecallerHome() {
     setLoading(true);
     setError(null);
     try {
-      const q = new URLSearchParams({ tab, pageSize: String(PAGE_SIZE) });
-      if (search.trim()) q.set('search', search.trim());
       const results = await Promise.all(
         Array.from({ length: pages.current }, (_, i) =>
-          api.get<CallingQueueRow[]>(`/calling/queue?${q.toString()}&page=${i + 1}`),
+          api.get<CallingQueueRow[]>(`/calling/queue?${query}&page=${i + 1}`),
         ),
       );
       if (request !== latest.current) return; // a newer load (other tab or search) is on its way
@@ -189,6 +191,7 @@ export default function TelecallerHome() {
       total.current = meta?.total ?? 0;
       if (meta?.counts) setCounts(meta.counts);
       setNow(Date.now());
+      setShown(query);
     } catch (e) {
       if (request !== latest.current) return;
       setError(
@@ -199,10 +202,9 @@ export default function TelecallerHome() {
     } finally {
       if (request === latest.current) {
         setLoading(false);
-        setLoadedTab(tab);
       }
     }
-  }, [tab, search]);
+  }, [query]);
 
   const loadMore = () => {
     if (loading || pages.current * PAGE_SIZE >= total.current) return;
@@ -216,7 +218,7 @@ export default function TelecallerHome() {
     }, [load]),
   );
 
-  const ready = loadedTab === tab;
+  const ready = shown === query;
   const empty = EMPTY[tab];
 
   return (
@@ -331,7 +333,7 @@ export default function TelecallerHome() {
                 returnKeyType="search"
               />
               {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
-              {!ready ? <SkeletonList rows={3} /> : null}
+              {!ready && !(error && !loading) ? <SkeletonList rows={3} /> : null}
             </View>
           </View>
         }

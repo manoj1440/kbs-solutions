@@ -9,7 +9,7 @@ import {
   MIS_FRESHNESS,
 } from '@kbs/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -88,31 +88,38 @@ export default function Leads() {
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const activeCount = countActive(f);
+  const params = new URLSearchParams({ pageSize: '100', own: '1' }); // own leads only (a Manager's default scope is their team too)
+  if (q.trim()) params.set('q', q.trim());
+  for (const [k, v] of Object.entries(f)) if (v) params.set(k, v);
+  const query = params.toString();
+  /** Filters the rows on screen belong to; anything else shows placeholders until its own rows arrive (F-827). */
+  const [shown, setShown] = useState<string | null>(null);
+  const ready = shown === query;
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
     try {
-      const qs = new URLSearchParams({ pageSize: '100', own: '1' }); // own leads only (a Manager's default scope is their team too)
-      if (q.trim()) qs.set('q', q.trim());
-      for (const [k, v] of Object.entries(f)) if (v) qs.set(k, v);
       const [l, d, o] = await Promise.all([
-        api.get<LeadStatusRow[]>(`/leads?${qs.toString()}`),
+        api.get<LeadStatusRow[]>(`/leads?${query}`),
         api.get<Draft[]>('/leads/drafts'),
         api.get<LeadFilterOptions>('/leads/filters?own=1'),
       ]);
+      if (request !== latest.current) return; // a newer filter or search is on its way
       setRows(l.data);
       setTotal(typeof l.meta.total === 'number' ? l.meta.total : l.data.length);
       setDrafts(d.data);
       setOptions(o.data);
+      setShown(query);
     } catch (e) {
+      if (request !== latest.current) return;
       setError(e instanceof ApiClientError ? e.message : 'Could not load leads.');
     } finally {
-      setLoading(false);
-      setLoaded(true);
+      if (request === latest.current) setLoading(false);
     }
-  }, [q, f]);
+  }, [query]);
   /** Quick chips and the sheet both toggle the same existing filter fields. */
   const toggleIn = <K extends keyof Filters>(
     set: (fn: (p: Filters) => Filters) => void,
@@ -137,7 +144,7 @@ export default function Leads() {
         <RNText accessibilityRole="header" className="flex-1 font-medium text-xl text-ink">
           My leads
         </RNText>
-        {total !== null ? (
+        {total !== null && ready ? (
           <Muted className="tabular-nums">
             {`${total}${activeCount || q ? ' match' : total === 1 ? ' lead' : ' leads'}`}
           </Muted>
@@ -262,73 +269,67 @@ export default function Leads() {
 
   return (
     <Screen padded={false} header={header}>
-      {!loaded ? (
-        <View className="px-4">
-          <SkeletonList rows={4} />
-        </View>
-      ) : error && rows.length === 0 ? (
-        <View className="px-4">
-          <ErrorState message={error} onRetry={() => void load()} />
-        </View>
-      ) : (
-        <FlatList
-          data={rows}
-          keyExtractor={(r) => r.id}
-          contentContainerClassName="gap-3 px-4 pb-10"
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={
-            <RefreshControl
-              refreshing={loading}
-              onRefresh={() => void load()}
-              tintColor={colors.brand}
-              colors={[colors.brand]}
-            />
-          }
-          ListHeaderComponent={
-            <>
-              {error ? (
-                <View className="mb-3">
-                  <ErrorText>{error}</ErrorText>
-                </View>
-              ) : null}
-              {draftsBlock}
-            </>
-          }
-          ListEmptyComponent={
-            loading ? null : activeCount || q ? (
-              <EmptyState
-                icon="funnel-outline"
-                title="No leads match these filters"
-                body="Clear the search or filters to see all your leads."
-                action="Clear search & filters"
-                onAction={() => {
-                  setQ('');
-                  setF(DEFAULT_FILTERS);
-                }}
-              />
+      <FlatList
+        data={ready ? rows : []}
+        keyExtractor={(r) => r.id}
+        contentContainerClassName="gap-3 px-4 pb-10"
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={loading && ready}
+            onRefresh={() => void load()}
+            tintColor={colors.brand}
+            colors={[colors.brand]}
+          />
+        }
+        ListHeaderComponent={
+          <>
+            {error && ready ? (
+              <View className="mb-3">
+                <ErrorText>{error}</ErrorText>
+              </View>
+            ) : null}
+            {draftsBlock}
+          </>
+        }
+        ListEmptyComponent={
+          !ready ? (
+            error && !loading ? (
+              <ErrorState message={error} onRetry={() => void load()} />
             ) : (
-              <EmptyState
-                icon="document-text-outline"
-                title="No leads yet"
-                body="Pick a card on Home and create a lead for your customer."
-                action="Browse cards"
-                onAction={() => router.push('/(advisor)/cards' as never)}
-              />
+              <SkeletonList rows={4} />
             )
-          }
-          renderItem={({ item, index }) => (
-            <Appear index={index}>
-              <LeadRow
-                row={item}
-                onPress={() =>
-                  router.push({ pathname: '/(advisor)/lead', params: { id: item.id } })
-                }
-              />
-            </Appear>
-          )}
-        />
-      )}
+          ) : activeCount || q ? (
+            <EmptyState
+              icon="funnel-outline"
+              title="No leads match these filters"
+              body="Clear the search or filters to see all your leads."
+              action="Clear search & filters"
+              onAction={() => {
+                setQ('');
+                setF(DEFAULT_FILTERS);
+              }}
+            />
+          ) : (
+            <EmptyState
+              icon="document-text-outline"
+              title="No leads yet"
+              body="Pick a card on Home and create a lead for your customer."
+              action="Browse cards"
+              onAction={() => router.push('/(advisor)/cards' as never)}
+            />
+          )
+        }
+        renderItem={({ item, index }) => (
+          <Appear index={index}>
+            <LeadRow
+              row={item}
+              onPress={() => router.push({ pathname: '/(advisor)/lead', params: { id: item.id } })}
+            />
+          </Appear>
+        )}
+      />
 
       <BottomSheet
         open={sheet}

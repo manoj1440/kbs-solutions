@@ -1,6 +1,6 @@
 import { ApiClientError, type BrowseCard, digitsOnly } from '@kbs/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, Text as RNText, RefreshControl, ScrollView, View } from 'react-native';
 
 import { CreditCardArt } from '@/components/brand/credit-card-art';
@@ -37,29 +37,36 @@ export default function CardCatalogue() {
   const [pincode, setPincode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
+  const params = new URLSearchParams();
+  if (category) params.set('category', category);
+  if (q.trim()) params.set('q', q.trim());
+  if (/^\d{6}$/.test(pincode)) params.set('pincode', pincode);
+  const query = params.toString();
+  /** Filters the cards on screen belong to; anything else shows placeholders until its own cards arrive (F-827). */
+  const [shown, setShown] = useState<string | null>(null);
+  const ready = shown === query;
+  const latest = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      if (category) params.set('category', category);
-      if (q.trim()) params.set('q', q.trim());
-      if (/^\d{6}$/.test(pincode)) params.set('pincode', pincode);
       const [c, k] = await Promise.all([
-        api.get<{ cards: BrowseCard[] }>(`/cards/browse?${params.toString()}`),
+        api.get<{ cards: BrowseCard[] }>(`/cards/browse?${query}`),
         cats.length ? Promise.resolve(null) : api.get<Category[]>('/catalogue/categories'),
       ]);
-      setCards(c.data.cards);
       if (k) setCats(k.data);
+      if (request !== latest.current) return; // a newer filter or search is on its way
+      setCards(c.data.cards);
+      setShown(query);
     } catch (e) {
+      if (request !== latest.current) return;
       setError(e instanceof ApiClientError ? e.message : 'Could not load the catalogue.');
     } finally {
-      setLoading(false);
-      setLoaded(true);
+      if (request === latest.current) setLoading(false);
     }
-  }, [category, q, pincode, cats.length]);
+  }, [query, cats.length]);
 
   useFocusEffect(
     useCallback(() => {
@@ -77,7 +84,7 @@ export default function CardCatalogue() {
         <RNText accessibilityRole="header" className="flex-1 font-medium text-xl text-ink">
           Cards
         </RNText>
-        {loaded ? (
+        {ready ? (
           <Muted className="tabular-nums">
             {`${cards.length} card${cards.length === 1 ? '' : 's'}`}
           </Muted>
@@ -125,14 +132,14 @@ export default function CardCatalogue() {
   return (
     <Screen padded={false}>
       <FlatList
-        data={loaded ? cards : []}
+        data={ready ? cards : []}
         keyExtractor={(c) => c.id}
         contentContainerClassName="gap-3 px-4 pb-10 pt-1"
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
-            refreshing={loading && loaded}
+            refreshing={loading && ready}
             onRefresh={() => void load()}
             tintColor={colors.brand}
             colors={[colors.brand]}
@@ -140,9 +147,11 @@ export default function CardCatalogue() {
         }
         ListHeaderComponent={header}
         ListEmptyComponent={
-          !loaded ? (
-            <SkeletonList rows={3} />
-          ) : loading ? null : (
+          !ready ? (
+            error && !loading ? null : (
+              <SkeletonList rows={3} />
+            )
+          ) : (
             <EmptyState
               icon="card-outline"
               title={pin ? `No cards for pincode ${pin}` : 'No cards match'}
