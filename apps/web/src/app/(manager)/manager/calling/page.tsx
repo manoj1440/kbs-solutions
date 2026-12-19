@@ -7,7 +7,7 @@ export const metadata = { title: 'Team calling' };
 export default async function ManagerCallingPage({ searchParams }: { searchParams: Promise<{ telecallerId?: string; tab?: 'active' | 'followups' | 'hidden'; from?: string; to?: string }> }) {
   const sp = await searchParams;
   return (
-    <div className="flex flex-col gap-3 overflow-y-auto lg:h-[calc(100dvh-6rem)]">
+    <div className="flex flex-col gap-3 overflow-y-auto lg:h-[calc(100dvh-6rem)] [&>*]:shrink-0">
       <h1 className="sr-only">Team calling</h1>
       <TeamOverview base="/manager/calling" sp={{ from: sp.from, to: sp.to }} />
       <CallingDistribution scope="manager" telecallerId={sp.telecallerId} tab={sp.tab ?? 'active'} />

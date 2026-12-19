@@ -14,7 +14,7 @@ export default function NewTelecallerPage() {
         tone="violet"
         eyebrow="Team"
         title="Create Telecaller"
-        description="Only a name and mobile number are needed (REQ-05 §5.1). The Telecaller reports to you, gets an employee code and an official ID card, and their 72-hour training window starts at their first login."
+        description="Only a name and mobile number are needed. The Telecaller reports to you, gets an employee code and an official ID card, and their 72-hour training window starts at their first login."
       />
       <CreateTelecallerForm />
     </div>

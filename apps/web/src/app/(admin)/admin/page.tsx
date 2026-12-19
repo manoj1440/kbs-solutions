@@ -226,7 +226,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           </div>
         </section>
 
-        <section aria-label="Business" className="glass grid min-w-0 grid-cols-2 gap-2 rounded-2xl p-2">
+        <section aria-label="Business" className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-2xl bg-border-subtle">
           {kpis.map((k) => {
             const body = (
               <>
@@ -236,13 +236,13 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                 <span data-skeleton="text" className="mt-3 block truncate text-[28px] leading-9 font-semibold tabular-nums">{k.value.toLocaleString('en-IN')}</span>
                 <span data-skeleton="text" className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
                   {k.prev != null ? <DeltaBadge current={k.value} previous={k.prev} suffix="" /> : null}
-                  <span className="truncate text-muted-foreground" title={k.hint}>
+                  <span className="text-muted-foreground">
                     {k.hint}
                   </span>
                 </span>
               </>
             );
-            const cls = cn('glass-tile min-w-0 rounded-xl p-4 text-foreground', k.href && 'lift focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring');
+            const cls = cn('min-w-0 bg-card p-4 text-foreground', k.href && 'transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring');
             return k.href ? (
               <Link key={k.label} href={k.href} prefetch={false} className={cls}>
                 {body}

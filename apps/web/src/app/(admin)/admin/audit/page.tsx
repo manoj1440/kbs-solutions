@@ -46,7 +46,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100dvh-6rem)]">
       <h1 className="sr-only">Data &amp; permissions audit</h1>
-      <section aria-label="Audit log" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Audit log" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle p-3">
           <PillNav
             label="Audit views"

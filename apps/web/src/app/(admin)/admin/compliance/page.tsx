@@ -22,9 +22,9 @@ export default async function CompliancePage() {
         <MiniStat label="Lifted" value={lifted} hint={`${scope} · kept for the record`} tone="violet" />
       </StatStrip>
       <ComplianceActions />
-      <section aria-label="Suppressed mobiles" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Suppressed mobiles" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">
-          Suppression applies to every import and blocks call initiation server-side — hidden, never deleted (INV-07).
+          Suppression applies to every import and blocks call initiation server-side — hidden, never deleted.
         </div>
         <div className="min-h-0 flex-1">
           <SuppressionTable rows={s.data} />

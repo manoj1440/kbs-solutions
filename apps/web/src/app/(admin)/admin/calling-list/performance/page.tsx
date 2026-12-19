@@ -43,7 +43,7 @@ export default async function CallerPerformancePage({ searchParams }: { searchPa
         <MiniStat label="Materials shared" value={shares} hint="Links, PDFs, IDs" tone="teal" />
         <MiniStat label="Need reassignment" value={reassign} hint="Inactive callers holding records" tone={reassign ? 'rose' : 'slate'} />
       </StatStrip>
-      <section aria-label="Caller activity" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Caller activity" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle p-3">
           <p className="text-xs text-muted-foreground">
             Activity {ov.range.from === ov.range.to ? `on ${formatDate(ov.range.from)}` : `from ${formatDate(ov.range.from)} to ${formatDate(ov.range.to)}`} · evidence counts, no ranking

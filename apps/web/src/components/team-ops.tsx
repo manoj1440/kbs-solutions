@@ -113,7 +113,7 @@ export async function TelecallerActivity({
         <MiniStat label="Talk time" value={fmtTalk(t.talkTimeSec)} hint="Connected calls" tone="indigo" />
         <MiniStat label="Success rate" value={`${rate}%`} hint="Of connected calls" tone="amber" />
       </StatStrip>
-      <section aria-label="Assigned records" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Assigned records" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">
           <span className="font-medium text-fg-2">Assigned records</span>
           <span data-skeleton="text" className="tabular-nums">{total}</span>

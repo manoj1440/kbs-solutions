@@ -112,7 +112,7 @@ export function AdvisorRequestsTable({ rows }: { rows: AdvisorRequestRow[] }) {
               ? 'Set by Admin'
               : inr(row.original.totalAmountInr)}
           </div>
-          <div className="text-muted-foreground">{row.original.itemCount} card event(s)</div>
+          <div className="text-muted-foreground">{row.original.itemCount} card event{row.original.itemCount === 1 ? '' : 's'}</div>
         </>
       ),
     }),
@@ -137,7 +137,6 @@ export function AdvisorRequestsTable({ rows }: { rows: AdvisorRequestRow[] }) {
   ]);
   return (
     <DataTable
-      responsive="compact"
       columns={columns}
       data={rows}
       getRowId={(x) => x.id}
@@ -197,7 +196,6 @@ export function AdvisorEntitlementsTable({ rows }: { rows: EntitlementDto[] }) {
   ]);
   return (
     <DataTable
-      responsive="compact"
       columns={columns}
       data={rows}
       getRowId={(x) => x.id}

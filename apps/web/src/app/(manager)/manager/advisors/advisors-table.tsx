@@ -32,11 +32,20 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
               <Link className="font-medium" href={detail(r.user.id)}>
                 {r.user.fullName || '(onboarding)'}
               </Link>
-              <div className="font-mono text-2xs text-muted-foreground">
-                {r.user.publicRef} · {r.reporting ? `${REPORTING_LABEL[r.reporting.source] ?? r.reporting.source} ${r.reporting.agentCode ?? ''} · since ${formatDate(r.reporting.since)} · reports to ${r.reporting.parent.fullName}` : 'No active reporting line'}
-              </div>
-              <div className="mt-0.5">
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-2xs text-muted-foreground">
                 <StatusDot tone={r.user.status === 'ACTIVE' ? 'emerald' : 'slate'}>{humanize(r.user.status)}</StatusDot>
+                {r.user.publicRef}
+              </div>
+              <div className="mt-0.5 text-2xs text-muted-foreground">
+                {r.reporting ? (
+                  <>
+                    {REPORTING_LABEL[r.reporting.source] ?? r.reporting.source} {r.reporting.agentCode ?? ''} since {formatDate(r.reporting.since)}
+                    <br />
+                    Reports to {r.reporting.parent.fullName}
+                  </>
+                ) : (
+                  'No active reporting line'
+                )}
               </div>
             </div>
           </div>
@@ -46,6 +55,7 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
     c.accessor((r) => r.leads.created.value, {
       id: 'leads',
       header: 'Leads (KBS)',
+      meta: { wide: true },
             cell: ({ row }) => {
         const r = row.original;
         return (
@@ -61,7 +71,7 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
               label={`${r.leads.misMatched.value} of ${r.leads.created.value} with a bank status`}
             />
             <div className="text-xs text-muted-foreground tabular-nums">
-              {r.leads.misMatched.value} of {r.leads.created.value} with a bank status · {r.leads.awaitingMis.value} awaiting
+              {r.leads.misMatched.value} with a bank status, {r.leads.awaitingMis.value} awaiting
             </div>
           </>
         );
@@ -70,6 +80,7 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
     c.display({
       id: 'activation',
       header: 'Bank activation',
+      meta: { wide: true },
       cell: ({ row }) => (
         <ul className="grid gap-1 text-xs">
           {row.original.activation.buckets.slice(0, 4).map((b) => (
@@ -78,7 +89,7 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
                 className={
                   b.value === AWAITING_BANK_UPDATE || b.value === 'Not reported'
                     ? 'text-muted-foreground'
-                    : 'min-w-0 font-mono break-words text-fg-2'
+                    : 'min-w-0 break-words text-fg-2'
                 }
               >
                 {b.value}
@@ -93,7 +104,7 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
     c.display({
       id: 'payout',
       header: 'Payout ledger',
-      meta: { cellClassName: 'text-xs' },
+      meta: { cellClassName: 'text-xs whitespace-nowrap', wide: true },
       cell: ({ row }) => (
         <dl className="grid grid-cols-[auto_auto_auto] justify-start gap-x-3 gap-y-0.5 tabular-nums">
           {(

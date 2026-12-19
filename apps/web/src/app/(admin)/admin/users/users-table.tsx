@@ -47,11 +47,11 @@ const columns = c.columns([
   }),
   c.accessor('mobileMasked', {
     header: 'Mobile',
-    meta: { className: 'font-mono text-xs text-fg-2' },
+    meta: { cellClassName: 'text-xs whitespace-nowrap text-fg-2 tabular-nums' },
   }),
   c.accessor('employeeCode', {
     header: 'Code',
-    meta: { className: 'font-mono text-xs text-fg-2' },
+    meta: { cellClassName: 'text-xs whitespace-nowrap text-fg-2 tabular-nums' },
     cell: ({ getValue }) => getValue() ?? <Dash />,
   }),
   c.accessor((r) => r.reportingParent?.fullName ?? '', {
@@ -70,7 +70,7 @@ const columns = c.columns([
   c.accessor('lastLoginAt', {
     header: 'Last login',
     sortFn: 'datetime',
-    meta: { className: 'text-xs text-fg-2 tabular-nums' },
+    meta: { cellClassName: 'text-xs whitespace-nowrap text-fg-2 tabular-nums' },
     cell: ({ getValue }) => (getValue() ? formatDateTime(getValue()) : <span className="text-fg-3">never</span>),
   }),
 ]);

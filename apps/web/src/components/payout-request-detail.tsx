@@ -124,7 +124,7 @@ export async function PayoutRequestDetail({
               {r.publicRef}
             </span>
             <PayoutStateBadge state={r.state} />
-            <span>{r.itemCount} card event(s)</span>
+            <span>{r.itemCount} card event{r.itemCount === 1 ? '' : 's'}</span>
           </>
         }
         subtitle={

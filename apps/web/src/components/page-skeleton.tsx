@@ -30,7 +30,7 @@ function RowSkeleton({ wide }: { wide?: boolean }) {
 
 function CardSkeleton({ bar = true, rows = 8, className }: { bar?: boolean; rows?: number; className?: string }) {
   return (
-    <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card', className)}>
+    <section className={cn('flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card', className)}>
       {bar ? (
         <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle p-3">
           <Skeleton className="h-9 min-w-44 flex-[2_1_12rem]" />

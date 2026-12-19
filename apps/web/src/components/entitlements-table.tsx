@@ -56,7 +56,7 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
             {row.original.lead.publicRef}
           </Link>
           <div className="text-2xs text-muted-foreground">{row.original.lead.customerFullName}</div>
-          {row.original.kind === 'REFERRAL' ? <div className="text-2xs font-medium text-fg-2">Referral share · lead of {row.original.sourceAdvisor?.fullName ?? 'a team Advisor'}</div> : null}
+          {row.original.kind === 'REFERRAL' ? <div className="max-w-40 text-2xs whitespace-normal font-medium text-fg-2">Referral share · lead of {row.original.sourceAdvisor?.fullName ?? 'a team Advisor'}</div> : null}
         </>
       ),
     }),
@@ -66,20 +66,21 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           <Avatar name={row.original.advisor.fullName} size="sm" />
-          <span className="whitespace-nowrap text-foreground">{row.original.advisor.fullName}</span>
+          <span className="text-foreground @min-[701px]:whitespace-nowrap">{row.original.advisor.fullName}</span>
         </div>
       ),
     }),
     c.display({
       id: 'bankCard',
-      header: 'Bank / card',
-      meta: { cellClassName: 'text-xs' },
+      header: 'Card',
+      meta: { cellClassName: 'text-xs @min-[701px]:whitespace-nowrap' },
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           <BankMark code={row.original.bank.code} size="sm" />
           <div className="min-w-0">
-            <div className="font-medium text-foreground">{row.original.bank.displayName}</div>
-            <div className="text-2xs text-muted-foreground">{row.original.card}</div>
+            {/* 'KBS' is the hidden internal bank: the card name stands alone */}
+            {row.original.bank.code === 'KBS' ? null : <div className="text-2xs text-muted-foreground">{row.original.bank.displayName}</div>}
+            <div className="font-medium text-foreground">{row.original.card}</div>
           </div>
         </div>
       ),
@@ -89,7 +90,8 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
       meta: { cellClassName: 'text-xs' },
       cell: ({ row }) => (
         <>
-          {showMis ? <code>{row.original.triggerField}</code> : 'Card activation'} = “{row.original.triggerFieldValue}”
+          <div className="font-medium whitespace-nowrap text-foreground">“{row.original.triggerFieldValue}”</div>
+          <div className="text-2xs text-muted-foreground">{showMis ? row.original.triggerField : 'Card activation'}</div>
         </>
       ),
     }),
@@ -101,7 +103,7 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
     c.accessor('eligibleAt', {
       header: 'Eligible at',
       sortFn: 'datetime',
-      meta: { cellClassName: 'text-xs text-fg-2' },
+      meta: { cellClassName: 'min-w-24 text-xs text-fg-2 tabular-nums @min-[701px]:whitespace-normal' },
       cell: ({ getValue }) => formatDateTime(getValue()),
     }),
     ...(showMis
@@ -112,7 +114,8 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
       meta: { cellClassName: 'text-xs text-fg-2' },
       cell: ({ row }) => (
         <>
-          <span className="font-mono">{row.original.evidence.batchRef}</span> · {formatDateTime(row.original.evidence.uploadedAt)}
+          <div className="whitespace-nowrap">{row.original.evidence.batchRef}</div>
+          <div className="text-2xs whitespace-nowrap text-muted-foreground tabular-nums">{formatDateTime(row.original.evidence.uploadedAt)}</div>
         </>
       ),
     }),

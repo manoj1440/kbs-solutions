@@ -49,7 +49,7 @@ export default async function OnboardingQueuePage() {
         <MiniStat label="Waiting over a day" value={overDay} hint="Since submission" tone={overDay ? 'amber' : 'slate'} />
         <MiniStat label="Longest wait" value={oldest ? oldest.label : '—'} hint="Oldest submission" tone={oldest?.tone === 'rose' ? 'rose' : 'slate'} />
       </StatStrip>
-      <section aria-label="Awaiting review" className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Awaiting review" className="min-h-0 flex-initial overflow-y-auto rounded-2xl border border-border bg-card shadow-card">
         {q.data.length === 0 ? (
           <EmptyState icon={ClipboardCheck} className="m-3" title="Nothing awaiting review." description="New Advisor submissions appear here as soon as they are sent for review." />
         ) : (

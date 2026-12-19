@@ -266,7 +266,7 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
       ) : null}
 
       {batch.preview?.length ? (
-        <SectionCard icon={TableProperties} tone="sky" title={`Preview (first ${batch.preview.length} rows, masked)`} description="Mobile and PAN are never shown in full during import (REQ-06 §6.2)." flush>
+        <SectionCard icon={TableProperties} tone="sky" title={`Preview (first ${batch.preview.length} rows, masked)`} description="Mobile and PAN are never shown in full during import." flush>
           <PreviewTable rows={batch.preview} />
         </SectionCard>
       ) : null}
@@ -315,7 +315,7 @@ export function BatchWizard({ initial }: { initial: BatchDetail }) {
               ) : (
                 <>
                   <Callout tone="warning" icon={ShieldAlert}>
-                    Compliance has not confirmed calling-list consent globally. Attest for this batch to allow allocation, or import now and allocate later (REQ-21 §21.2).
+                    Compliance has not confirmed calling-list consent globally. Attest for this batch to allow allocation, or import now and allocate later.
                   </Callout>
                   {consentFields}
                 </>

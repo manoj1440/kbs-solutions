@@ -66,7 +66,7 @@ export function CallingRecordsTable({
     c.accessor((r) => r.lastOutcome?.at ?? '', {
       id: 'lastActivity',
       header: 'Last activity',
-      meta: { cellClassName: 'text-xs' },
+      meta: { cellClassName: 'text-xs', wide: true },
       cell: ({ row }) => (
         <>
           {row.original.lastOutcome ? (
@@ -92,6 +92,7 @@ export function CallingRecordsTable({
     c.display({
       id: 'action',
       header: 'Actions',
+      meta: { hideLabel: true },
       cell: ({ row }) =>
         row.original.recordStatus === 'NEEDS_REVIEW' ? (
           <Link href={`/admin/calling-list/${row.original.batchId}`} className="text-ui font-medium text-stone-900 hover:underline">

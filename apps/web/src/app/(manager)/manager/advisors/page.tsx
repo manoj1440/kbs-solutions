@@ -50,14 +50,14 @@ export default async function ManagerAdvisorsPage({
         <MiniStat label="With a bank status" value={matched} hint={`of ${created} · ${awaitingMis} awaiting`} tone="indigo" />
         <MiniStat label="Awaiting my approval" value={awaitingMe} hint="Payout requests" tone={awaitingMe ? 'amber' : 'slate'} href={awaitingMe ? '/manager/payouts/requests?awaitingMe=true' : undefined} />
       </StatStrip>
-      <section aria-label="Advisor results" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Advisor results" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <Form
           className="flex flex-wrap items-center gap-2 border-b border-border-subtle p-3"
           action="/manager/advisors"
         >
           <input aria-label="Leads from" className={cn(selectClass, 'h-9 w-36')} type="date" name="from" defaultValue={sp.from ?? ''} />
           <input aria-label="Leads to" className={cn(selectClass, 'h-9 w-36')} type="date" name="to" defaultValue={sp.to ?? ''} />
-          <select aria-label="Bank" id="bankId" className={cn(selectClass, 'h-9 min-w-36')} name="bankId" defaultValue={sp.bankId ?? ''}>
+          <select aria-label="Bank" id="bankId" className={cn(selectClass, 'h-9 w-auto min-w-36')} name="bankId" defaultValue={sp.bankId ?? ''}>
             <option value="">All banks</option>
             {banks.map((b) => (
               <option key={b.id} value={b.id}>

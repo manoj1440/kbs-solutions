@@ -104,7 +104,7 @@ export async function LeadsBrowser({ basePath, sp, title }: { basePath: string; 
       </StatStrip>
 
       <LeadsLayoutProvider>
-      <section aria-label={title} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label={title} className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <Form action={basePath} aria-label="Search & filters" className="border-b border-border-subtle">
           <div className="flex flex-wrap items-center gap-2 p-3">
             <input aria-label="Search" name="q" className={cn(selectClass, 'h-9 min-w-44 flex-[2_1_12rem]')} defaultValue={sp.q ?? ''} placeholder="Name, mobile, KBS-L-…, bank application no." />

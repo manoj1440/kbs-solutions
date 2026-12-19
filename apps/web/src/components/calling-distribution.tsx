@@ -133,7 +133,7 @@ export async function CallingDistribution({
         icon={Contact}
         tone="sky"
         title={`Records${telecallerId ? ' — selected Telecaller' : ''}`}
-        description={<span data-skeleton="text">{`${String(records.meta.total ?? records.data.length)} rows · mobiles masked (REQ-08 §8.3)`}</span>}
+        description={<span data-skeleton="text">{`${String(records.meta.total ?? records.data.length)} rows · mobiles masked`}</span>}
         actions={
           <PillNav
             label="Record tabs"

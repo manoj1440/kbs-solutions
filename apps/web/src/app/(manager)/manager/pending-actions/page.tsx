@@ -21,7 +21,7 @@ export default async function ManagerPendingActionsPage() {
         <MiniStat label="Follow-up tasks" value={tasks} hint="Created in KBS" tone="sky" />
         <MiniStat label="From bank status" value={bank} hint="Set up by Admin" tone="indigo" />
       </StatStrip>
-      <section aria-label="Pending actions" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Pending actions" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="min-h-0 flex-1 overflow-y-auto">
           {r.data.length === 0 ? (
             <EmptyState icon={ClipboardList} className="m-3" title="No pending actions." description="Follow-up tasks and bank-status actions will appear here." />

@@ -55,7 +55,7 @@ export default async function AdminTrainingTeam() {
         </section>
       </div>
 
-      <section aria-label="Telecallers" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Telecallers" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">
           <Users className="size-3.5" aria-hidden="true" />
           {r.data.length} telecaller{r.data.length === 1 ? '' : 's'} · deadline, remaining time and best score per module

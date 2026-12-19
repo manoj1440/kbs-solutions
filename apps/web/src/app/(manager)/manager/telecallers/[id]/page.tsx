@@ -135,7 +135,7 @@ export default async function TelecallerTrainingPage({
           icon={Home}
           tone="sky"
           title="Work from home"
-          description="Outside an office network this Telecaller can call only with an active exception (REQ-09 §9.1). Grants and revocations are audited and notify the Telecaller."
+          description="Outside an office network this Telecaller can call only with an active exception. Grants and revocations are audited and notify the Telecaller."
         >
           <WfhPanel telecallerId={d.telecaller.id} rows={wfh} />
         </SectionCard>

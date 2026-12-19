@@ -101,7 +101,7 @@ export async function PayoutRequestsList({ basePath, sp: rawSp, title, mode = 'a
           </>
         )}
       </StatStrip>
-      <section aria-label="Payout requests" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Payout requests" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle p-3">{filters}</div>
         <div className="min-h-0 flex-1">
           <PayoutRequestsTable rows={r.data} basePath={basePath} mode={mode} />

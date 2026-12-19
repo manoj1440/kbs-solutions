@@ -20,6 +20,8 @@ export interface DataTableColumnMeta {
   label?: string;
   /** Omit the card-mode label for this cell. */
   hideLabel?: boolean;
+  /** Phone cards: this value takes the whole line instead of half. */
+  wide?: boolean;
   /** Class merged onto both `th` and `td`. */
   className?: string;
   headerClassName?: string;

@@ -5,7 +5,7 @@ import { Inbox } from 'lucide-react';
 import Link from 'next/link';
 
 import { columnHelper, DataTable } from '@/components/data-table';
-import { Badge } from '@/components/ui/badge';
+import { BankValue } from '@/components/status';
 import { EmptyState } from '@/components/ui/kit';
 
 export interface MisApplication {
@@ -28,11 +28,11 @@ export interface MisApplication {
 }
 
 /** Bank values render verbatim (INV-02/03); only the tone is guessed for the badge. */
-const statusBadge = (v: string | null) => {
+const bankValue = (v: string | null) => {
   if (!v) return <span className="text-xs text-fg-3">—</span>;
   const low = v.toLowerCase();
   const variant = low.includes('approv') || (low.includes('active') && !low.includes('inactiv')) ? 'success' : low.includes('declin') || low.includes('reject') || low.includes('inactiv') ? 'destructive' : 'info';
-  return <Badge variant={variant as 'success' | 'destructive' | 'info'}>{v}</Badge>;
+  return <BankValue tone={variant}>{v}</BankValue>;
 };
 
 const c = columnHelper<MisApplication>();
@@ -77,18 +77,17 @@ const columns = c.columns([
   c.accessor((r) => r.currentStage ?? '', {
     id: 'stage',
     header: 'Stage',
-    meta: { cellClassName: 'text-xs font-medium text-fg-2' },
-    cell: ({ getValue }) => getValue() || <span className="text-fg-3">—</span>,
+    cell: ({ row }) => bankValue(row.original.currentStage),
   }),
   c.accessor((r) => r.finalDecision ?? '', {
     id: 'decision',
     header: 'Decision',
-    cell: ({ row }) => statusBadge(row.original.finalDecision),
+    cell: ({ row }) => bankValue(row.original.finalDecision),
   }),
   c.accessor((r) => r.cardActivationStatus ?? '', {
     id: 'activation',
     header: 'Card activation',
-    cell: ({ row }) => statusBadge(row.original.cardActivationStatus),
+    cell: ({ row }) => bankValue(row.original.cardActivationStatus),
   }),
   c.accessor('reportedAt', {
     header: 'Reported',

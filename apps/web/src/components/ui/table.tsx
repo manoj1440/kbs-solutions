@@ -8,8 +8,8 @@ function Table({
   containerClassName,
   ...props
 }: React.ComponentProps<'table'> & {
-  /** below 700px rows become labelled cards; 'compact' lays the labelled values out two per line */
-  responsive?: boolean | 'compact';
+  /** below 700px rows become labelled cards */
+  responsive?: boolean;
   /** e.g. a fixed height + overflow-y-auto so the table scrolls inside the page */
   containerClassName?: string;
 }) {
@@ -17,7 +17,6 @@ function Table({
     <div
       data-slot="table-container"
       data-responsive={responsive || undefined}
-      data-compact={responsive === 'compact' || undefined}
       className={cn('relative w-full min-w-0 overflow-x-auto', containerClassName)}
     >
       <table

@@ -36,7 +36,7 @@ Fonts: Inter (`font-sans`) and JetBrains Mono (`font-mono`) via `next/font` in `
 | `SectionCard` | Titled card: `icon`, `tone`, `title` (h2), `description`, `actions`, `flush` (table touches edges). |
 | `EmptyState` | Icon + title + guidance + optional action. |
 | `PillNav` | Link tabs / queues with optional `count`. Caller passes `active` href. |
-| `Avatar` / `initials` | People (deterministic colour). |
+| `Avatar` / `initials` | People (one neutral tone). |
 | `BankMark` / `bankGradient` | Bank monogram (brand-neutral colours). `CreditCardArt` in `@/components/card-art`. |
 | `Meter` | Horizontal bar for proportions. |
 | `KeyValueGrid` | Label/value pairs on detail pages. |
@@ -46,7 +46,7 @@ Fonts: Inter (`font-sans`) and JetBrains Mono (`font-mono`) via `next/font` in `
 | `IconTile`, `TONE`, `humanize` | Building blocks. |
 | `DetailHeader` (F-814) | Detail pages: `back`, `visual`, `title` (the h1), `subtitle`, `meta`, `actions`, children = summary strip. No eyebrow. |
 | `RailCard` (F-814) | Right-rail / agenda list: `title`, `count`, linked `items`, `empty`, `footer`. |
-| `StatStrip` (F-814) | Wrap the `MiniStat` tiles of list pages: `cols` 3/4/5/6/8; grid from `sm`, swipeable row on phones. |
+| `StatStrip` (F-814) | Wrap the `MiniStat` figures of a page: one white card divided by hairlines (F-828). `cols` 3/4/5/6/8; grid from `sm`, swipeable row on phones. |
 | `StatCard` `delta` / `chart` (F-814) | Pass `<DeltaBadge current previous />` and `<Sparkline values label />`. |
 
 ## Data visuals (F-814)
@@ -90,7 +90,7 @@ export function MyTable({ rows }: { rows: Row[] }) {
 - Column meta: `label` (card-mode display name), `hideLabel`, `className`/`headerClassName`/`cellClassName`. Cells are always left-aligned (numbers keep `tabular-nums` via the cell).
 - Sorting: click a header — cycles asc → desc → none, no menus (user decision: no popups, no column hiding).
 - Features: `initialSorting`, `enableRowSelection`, `renderSubRow`/`getSubRowId`, `getRowProps`, `pagedOnServer` (labels sorting as page-local).
-- `responsive` (default) = phone card mode via `data-label`; `responsive="compact"` for dense ops tables; `responsive={false}` for raw grids (e.g. dynamic columns).
+- `responsive` (default) = phone card mode via `data-label` (first cell is the heading, details two per line; `meta: { wide: true }` takes the whole line, F-828); `responsive={false}` for raw grids (e.g. dynamic columns).
 - Shared cells: `Dash`, `DateCell`, `DateTimeCell`, `MonoCell`, `PersonCell`, `BankCell`.
 - **RSC boundary:** column defs are functions → table components live in `'use client'` files; server pages pass rows + rendered `empty`/`toolbar`/`footer` nodes only.
 

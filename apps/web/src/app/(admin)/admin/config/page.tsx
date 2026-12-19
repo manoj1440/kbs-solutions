@@ -161,6 +161,13 @@ function Key({ name }: { name: string }) {
   );
 }
 
+/** The catalogue's descriptions cite requirement numbers for developers; an Admin has no use for them. */
+const plainDescription = (text: string) =>
+  text
+    .replace(/,?\s?(?:REQ|INV)-\d+(?: §[\d.]+)?/g, '')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s*\(\)/g, '');
+
 /** F-104 Admin: every config key grouped by prefix, with the REQ-28 §28.2 launch-gate status. */
 export default async function ConfigPage() {
   const [cfg, gates] = await Promise.all([
@@ -219,7 +226,7 @@ export default async function ConfigPage() {
                   <a
                     className="inline-flex max-w-full items-center gap-1 rounded-md bg-card px-2 py-0.5 font-mono text-xs break-all text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
                     href={`#cfg-${g.key}`}
-                    title={g.description}
+                    title={plainDescription(g.description)}
                   >
                     <Star className="size-3 shrink-0" aria-hidden="true" />
                     {g.key}
@@ -306,7 +313,7 @@ export default async function ConfigPage() {
                             <Badge
                               variant="warning"
                               className="px-1.5 leading-4"
-                              title="Required before production (REQ-28 §28.2 launch gate)"
+                              title="Required before production (launch gate)"
                             >
                               ★
                             </Badge>
@@ -316,7 +323,7 @@ export default async function ConfigPage() {
                           </span>
                         </div>
                         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                          {c.description}
+                          {plainDescription(c.description)}
                         </p>
                       </div>
                       <div className="min-w-0">

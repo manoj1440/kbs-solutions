@@ -189,7 +189,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
           icon={History}
           tone="sky"
           title="Lifecycle"
-          description="Who changed this account, when and why (REQ-04 §4.3). History is never removed."
+          description="Who changed this account, when and why. History is never removed."
         >
           {u.lifecycle.length ? (
             <ol className="grid gap-0">

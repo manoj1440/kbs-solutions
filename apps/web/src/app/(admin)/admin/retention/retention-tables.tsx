@@ -84,7 +84,7 @@ export function RetentionPlanTable({ rows }: { rows: CategoryPlan[] }) {
       cell: ({ row }) => <RunRetention category={row.original.category} label={row.original.label} runnable={row.original.configured && row.original.runnable} />,
     }),
   ]);
-  return <DataTable variant="panel" responsive="compact" columns={columns} data={rows} getRowId={(r) => r.category} />;
+  return <DataTable variant="panel" columns={columns} data={rows} getRowId={(r) => r.category} />;
 }
 
 export function LegalHoldsTable({ rows }: { rows: Hold[] }) {
@@ -113,7 +113,6 @@ export function LegalHoldsTable({ rows }: { rows: Hold[] }) {
   return (
     <DataTable
       variant="panel"
-      responsive="compact"
       columns={columns}
       data={rows}
       getRowId={(r) => r.id}

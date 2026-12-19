@@ -51,7 +51,7 @@ export default async function RetentionPage() {
       {blocked ? (
         <Callout tone="warning" icon={OctagonAlert} role="status" title={<span className="inline-flex flex-wrap items-center gap-2"><Badge variant="warning">Blocked</Badge> Retention is not running</span>} className="shrink-0">
           <p>
-            KBS has not approved retention durations yet (REQ-21 §21.5 OPEN). Nothing is purged or restricted until each duration is set and <span className="font-mono">retention.executionEnabled</span> is on in <Link className="font-medium underline underline-offset-2" href="/admin/config">Configuration</Link>.
+            KBS has not approved retention durations yet. Nothing is purged or restricted until each duration is set and <span className="font-mono">retention.executionEnabled</span> is on in <Link className="font-medium underline underline-offset-2" href="/admin/config">Configuration</Link>.
           </p>
           {unset.length ? (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -65,7 +65,7 @@ export default async function RetentionPage() {
           ) : null}
         </Callout>
       ) : null}
-      <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto 2xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] 2xl:overflow-visible">
+      <div className="grid min-h-0 flex-1 gap-3 auto-rows-max overflow-y-auto 2xl:auto-rows-auto 2xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] 2xl:overflow-visible">
         <section aria-label="Dry run" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
           <div className="flex items-center gap-2 border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">
             Dry run — counts are live and change nothing · nightly 02:00 IST <Badge variant={nightly ? 'success' : 'unknown'}>{nightly ? 'on' : 'off'}</Badge>

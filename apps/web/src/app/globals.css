@@ -270,7 +270,7 @@
 }
 
 .admin-content [data-slot='table-header'] {
-  background: hsl(var(--surface-muted));
+  background: hsl(var(--card));
 }
 
 .admin-content [data-slot='table-head'] {
@@ -314,19 +314,15 @@
     position: sticky;
     left: 0;
     z-index: 5;
-    box-shadow: inset -1px 0 0 0 hsl(var(--border-subtle));
   }
   .admin-content [data-slot='table-row'] > [data-slot='table-head']:last-child,
   .admin-content [data-slot='table-row'] > [data-slot='table-cell']:last-child:not([colspan]) {
     position: sticky;
     right: 0;
     z-index: 5;
-    box-shadow: inset 1px 0 0 0 hsl(var(--border-subtle));
   }
   .admin-content [data-slot='table-head']:first-child,
-  .admin-content [data-slot='table-head']:last-child {
-    background: hsl(var(--surface-muted));
-  }
+  .admin-content [data-slot='table-head']:last-child,
   .admin-content [data-slot='table-cell']:first-child,
   .admin-content [data-slot='table-cell']:last-child {
     background: hsl(var(--card));
@@ -338,6 +334,32 @@
   .admin-content [data-slot='table-row'][data-state='selected'] > [data-slot='table-cell']:first-child,
   .admin-content [data-slot='table-row'][data-state='selected'] > [data-slot='table-cell']:last-child {
     background: hsl(var(--surface-selected));
+  }
+}
+
+[data-slot='table-container'][data-responsive] {
+  container-type: inline-size;
+}
+
+/* F-828: the pinned column shows its edge only while there is something to scroll to. */
+@supports (container-type: scroll-state) {
+  [data-slot='table-container'] {
+    container-type: scroll-state;
+  }
+  [data-slot='table-container'][data-responsive] {
+    container-type: inline-size scroll-state;
+  }
+  @media (min-width: 700px) {
+    @container scroll-state(scrollable: left) {
+      .admin-content [data-slot='table-row'] > :first-child:not([colspan]) {
+        box-shadow: inset -1px 0 0 0 hsl(var(--border));
+      }
+    }
+    @container scroll-state(scrollable: right) {
+      .admin-content [data-slot='table-row'] > :last-child:not([colspan]) {
+        box-shadow: inset 1px 0 0 0 hsl(var(--border));
+      }
+    }
   }
 }
 
@@ -448,9 +470,6 @@ select:not([multiple]):not([size]) {
   border-color: hsl(var(--border-strong));
 }
 
-[data-slot='table-container'][data-responsive] {
-  container-type: inline-size;
-}
 
 /* Badges inside tables stay one line — long bank values clip with an ellipsis; full value on `title`. */
 [data-slot='table'] [data-slot='badge'] {
@@ -468,39 +487,28 @@ select:not([multiple]):not([size]) {
   table-layout: fixed;
 }
 
-.lead-overview-table th:nth-child(1),
+.lead-overview-table th:nth-child(1) {
+  width: 27%;
+}
 .lead-overview-table th:nth-child(2) {
-  width: 20%;
+  width: 23%;
 }
-
-.lead-overview-table th:nth-child(3) {
-  width: 18%;
-}
-
-.lead-overview-table th:nth-child(4),
-.lead-overview-table th:nth-child(5),
-.lead-overview-table th:nth-child(6) {
+.lead-overview-table th:is(:nth-child(3), :nth-child(4), :nth-child(5)) {
   width: 14%;
 }
 
 /* F-822: with the Advisor column (Manager / Admin lists) */
 .lead-overview-table.with-advisor th:nth-child(1) {
-  width: 19%;
+  width: 22%;
 }
 .lead-overview-table.with-advisor th:nth-child(2) {
   width: 13%;
 }
 .lead-overview-table.with-advisor th:nth-child(3) {
-  width: 17%;
+  width: 18%;
 }
-.lead-overview-table.with-advisor th:nth-child(4),
-.lead-overview-table.with-advisor th:nth-child(5),
-.lead-overview-table.with-advisor th:nth-child(6) {
+.lead-overview-table.with-advisor th:is(:nth-child(4), :nth-child(5), :nth-child(6)) {
   width: 13%;
-}
-
-.lead-overview-table td > span {
-  flex-wrap: wrap;
 }
 
 @container (max-width: 700px) {
@@ -532,9 +540,11 @@ select:not([multiple]):not([size]) {
     flex-wrap: wrap;
   }
 
+  /* F-828: a phone row reads top to bottom — who or what it is, then its details two per line, then what you can do */
   [data-responsive] [data-slot='table-body'] > [data-slot='table-row'] {
     display: grid;
-    gap: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
     padding: 16px;
   }
 
@@ -545,22 +555,18 @@ select:not([multiple]):not([size]) {
     white-space: normal;
   }
 
-  [data-compact] [data-slot='table-body'] > [data-slot='table-row'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 16px;
-  }
-
-  [data-compact] [data-slot='table-cell']:first-child,
-  [data-compact] [data-slot='table-cell']:not([data-label]) {
+  [data-responsive] [data-slot='table-cell']:is(:first-child, [data-wide], :not([data-label])) {
     grid-column: 1 / -1;
   }
 
-  [data-responsive] [data-slot='table-cell'][data-label]::before {
+  /* the first cell is the row's heading, so it needs no label */
+  [data-responsive] [data-slot='table-cell'][data-label]:not(:first-child)::before {
     display: block;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     color: hsl(var(--muted-foreground));
+    font-family: var(--font-sans);
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 500;
     content: attr(data-label);
   }
 }

@@ -89,7 +89,7 @@ export default async function AgentCodesPage() {
           An Agent Code must belong to an active Manager or the Admin. Create a Manager first.
         </Callout>
       )}
-      <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto lg:grid-rows-[minmax(0,3fr)_minmax(0,2fr)] lg:overflow-visible">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto *:shrink-0">
         <section
           aria-labelledby="agent-codes-title"
           className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card"

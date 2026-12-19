@@ -164,9 +164,14 @@ const managerColumns = m.columns([
     header: 'Team',
     meta: { cellClassName: 'text-fg-2' },
     cell: ({ row }) => (
-      <>
-        <span className="tabular-nums">{row.original.telecallers}</span> Telecallers · <span className="tabular-nums">{row.original.advisors}</span> Advisors
-      </>
+      <div className="text-xs whitespace-nowrap tabular-nums">
+        <div>
+          {row.original.telecallers} Telecaller{row.original.telecallers === 1 ? '' : 's'}
+        </div>
+        <div>
+          {row.original.advisors} Advisor{row.original.advisors === 1 ? '' : 's'}
+        </div>
+      </div>
     ),
   }),
   m.accessor((r) => r.calls.attempts.value, {
@@ -237,11 +242,13 @@ const advisorColumns = a.columns([
   a.display({
     id: 'decision',
     header: 'Final decision',
+    meta: { wide: true },
     cell: ({ row }) => <TopValues x={row.original.decision} />,
   }),
   a.display({
     id: 'activation',
     header: 'Card activation',
+    meta: { wide: true },
     cell: ({ row }) => <TopValues x={row.original.activation} />,
   }),
   a.accessor((r) => r.payouts.eligible.value, {
@@ -312,6 +319,7 @@ export function BankCardMixTable({ rows }: { rows: BankCardMixRow[] }) {
       variant="panel"
       columns={mixColumns}
       data={rows}
+      initialColumnVisibility={{ bank: rows.some((r) => r.bank.code !== 'KBS') }}
       getRowId={(r) => `${r.bank.code}:${r.card.id}`}
       empty={<EmptyState icon={CreditCard} title="No leads in this period." />}
     />

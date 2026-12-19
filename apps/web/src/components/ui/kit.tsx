@@ -218,7 +218,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div data-skeleton="block" className={cn('flex flex-col items-center justify-center gap-2 rounded-2xl bg-surface-muted px-6 py-10 text-center', className)}>
+    <div data-skeleton="block" className={cn('flex flex-col items-center justify-center gap-2 rounded-2xl bg-card px-6 py-10 text-center', className)}>
       <span className="mb-1 inline-flex size-12 items-center justify-center rounded-xl bg-surface-muted text-fg-3">
         <Icon className="size-5" aria-hidden="true" />
       </span>
@@ -228,6 +228,9 @@ export function EmptyState({
     </div>
   );
 }
+
+/** Only these tones say something (good, needs attention, problem); the others were decoration. */
+const SIGNAL = new Set<Tone>(['emerald', 'amber', 'rose']);
 
 /** F-808 compact KPI for dense workspaces: label, value and one short line; `href` makes it a filter link, `active` marks the applied one. */
 export function MiniStat({
@@ -247,19 +250,21 @@ export function MiniStat({
 }) {
   const body = (
     <>
-      <span className="flex items-start gap-1.5 text-xs leading-tight font-medium text-fg-2">
-        <span className={cn('mt-1 size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" />
+      <span className="flex items-start gap-1.5 text-xs leading-4 font-medium text-fg-2">
+        {SIGNAL.has(tone) ? <span className={cn('mt-[5px] size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" /> : null}
         {label}
       </span>
-      <span data-skeleton="text" className="mt-1.5 block text-2xl leading-8 font-semibold text-foreground tabular-nums">{value}</span>
+      <span data-skeleton="text" className="mt-1 block text-2xl leading-8 font-semibold text-foreground tabular-nums">{value}</span>
       {hint ? <span data-skeleton="text" className="line-clamp-2 block text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
   );
   const cls = cn(
     // F-817: white on the canvas, soft grey when it sits inside a card (reference inner tiles)
-    'block min-w-0 rounded-2xl bg-card px-4 py-3.5 in-data-[slot=card]:border-transparent in-data-[slot=card]:bg-surface-muted in-data-[slot=card]:shadow-none',
-    active && 'border-foreground! ring-1 ring-foreground',
-    href && 'transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+    'block min-w-0 rounded-2xl bg-card px-4 py-3.5 in-data-[slot=card]:bg-surface-muted',
+    // F-828: inside a StatStrip the label, figure and note of every tile share the same three lines
+    'in-data-[slot=stat-strip]:rounded-none sm:in-data-[slot=stat-strip]:row-span-3 sm:in-data-[slot=stat-strip]:grid sm:in-data-[slot=stat-strip]:grid-rows-subgrid sm:in-data-[slot=stat-strip]:gap-y-0',
+    active && 'shadow-[inset_0_-2px_0_hsl(var(--foreground))]',
+    href && 'transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
   );
   return href ? (
     <Link href={href} prefetch={false} title={hint} aria-current={active ? 'true' : undefined} className={cls}>
@@ -285,7 +290,7 @@ export function PillNav({
   className?: string;
 }) {
   return (
-    <nav aria-label={label} className={cn('-mx-1 overflow-x-auto px-1 pb-1', className)}>
+    <nav aria-label={label} className={cn('-mx-1 overflow-x-auto px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', className)}>
       <div className="glass inline-flex min-w-max gap-1 rounded-lg p-1">
         {items.map(({ href, label: text, count, icon: Icon }) => {
           const on = href === active;
@@ -315,15 +320,6 @@ export function PillNav({
   );
 }
 
-const AVATAR_TONES = [
-  'bg-stone-200 text-stone-950',
-  'bg-stone-200 text-stone-950',
-  'bg-amber-100 text-amber-800',
-  'bg-rose-100 text-rose-800',
-  'bg-sky-100 text-sky-800',
-  'bg-stone-200 text-stone-950',
-  'bg-teal-100 text-teal-800',
-];
 function hash(s: string) {
   let h = 0;
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
@@ -340,9 +336,8 @@ export function Avatar({ name, size = 'md', className }: { name: string | null |
     <span
       aria-hidden="true"
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold',
+        'inline-flex shrink-0 items-center justify-center rounded-full bg-surface-strong font-semibold text-fg-2',
         size === 'sm' ? 'size-7 text-2xs' : size === 'lg' ? 'size-14 text-lg' : 'size-9 text-xs',
-        AVATAR_TONES[hash(name ?? '') % AVATAR_TONES.length],
         className,
       )}
     >
@@ -586,14 +581,15 @@ export function RailCard({
 const STRIP_COLS = { 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4', 5: 'sm:grid-cols-3 xl:grid-cols-5', 6: 'sm:grid-cols-3 xl:grid-cols-6', 8: 'sm:grid-cols-4 xl:grid-cols-8' } as const;
 
 /**
- * F-814 U12: KPI tiles (`MiniStat`s) — a grid from `sm`, a swipeable single row on phones so the first screen shows the
- * task, not six tiles. Every tile stays in the DOM (no hidden figures).
+ * F-814 U12, F-828: the page's figures (`MiniStat`s) as one white card divided by hairlines — a grid from `sm`, a
+ * swipeable single row on phones so the first screen shows the task. Every figure stays in the DOM (none hidden).
  */
 export function StatStrip({ cols = 6, className, children }: { cols?: keyof typeof STRIP_COLS; className?: string; children: React.ReactNode }) {
   return (
     <div
+      data-slot="stat-strip"
       className={cn(
-        'flex shrink-0 snap-x gap-2 overflow-x-auto pb-1 max-sm:-mx-4 max-sm:px-4 max-sm:[&>*]:w-40 max-sm:[&>*]:shrink-0 max-sm:[&>*]:snap-start sm:grid sm:overflow-visible sm:pb-0',
+        'flex shrink-0 snap-x gap-px overflow-x-auto rounded-2xl bg-border-subtle [scrollbar-width:none] max-sm:[&>*]:w-36 max-sm:[&>*]:shrink-0 max-sm:[&>*]:grow max-sm:[&>*]:snap-start sm:grid sm:overflow-hidden [&::-webkit-scrollbar]:hidden',
         STRIP_COLS[cols],
         className,
       )}

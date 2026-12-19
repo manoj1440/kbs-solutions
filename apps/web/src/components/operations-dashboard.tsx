@@ -1,30 +1,12 @@
 import type * as React from 'react';
 import { AWAITING_BANK_UPDATE, formatDateTime, formatInr } from '@kbs/shared';
-import {
-  ArrowRight,
-  BadgeIndianRupee,
-  CalendarClock,
-  CalendarRange,
-  ChevronDown,
-  Clock,
-  Filter,
-  Landmark,
-  MessageSquareText,
-  MessageSquareWarning,
-  PhoneCall,
-  Share2,
-  SlidersHorizontal,
-  TriangleAlert,
-  Users,
-  Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowRight, CalendarRange, ChevronDown, Clock, Filter, Landmark, MessageSquareText, MessageSquareWarning, PhoneCall, Share2, SlidersHorizontal, TriangleAlert, type LucideIcon } from 'lucide-react';
 import Form from 'next/form';
 import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout, EmptyState, Field, IconTile, Meter, SectionCard, selectClass, TONE, type Tone } from '@/components/ui/kit';
+import { Callout, EmptyState, Field, IconTile, Meter, SectionCard, selectClass, type Tone } from '@/components/ui/kit';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -75,42 +57,55 @@ const SOURCE_LABEL: Record<string, string> = { KBS_CALLING: 'KBS calling', TELEP
 const OUTCOME_LABEL: Record<string, string> = { NO_ANSWER_OR_FAILED: 'No answer / failed', CONNECTED_INTERESTED: 'Connected – interested', CONNECTED_LINK_OR_PDF_SHARED: 'Connected – link/PDF shared', FOLLOW_UP: 'Follow-up', DECLINED: 'Declined', COMPLETED_NO_FURTHER: 'Completed' };
 const SHARE_LABEL: Record<string, string> = { APPLICATION_LINK: 'Application links', BENEFIT_PDF: 'Benefit PDFs', OFFICE_ID: 'Official IDs' };
 
-/** KPI tile: value first; the metric's own source and date basis always shown underneath (never dropped). */
-function Tile({ label, m, money, tone = 'teal' }: { label: string; m: Metric; money?: boolean; tone?: Tone }) {
+interface TileSpec {
+  label: string;
+  m: Metric;
+  money?: boolean;
+  tone?: Tone;
+}
+
+const basis = (m: Metric) => `${SOURCE_LABEL[m.source] ?? m.source}, ${m.dateBasis}`;
+
+/** One figure of a `TileGroup`. `source` is set when the group's figures do not all share one source and date basis. */
+function Tile({ label, m, money, tone = 'teal', source }: TileSpec & { source: boolean }) {
   return (
-    <div className="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4 shadow-card">
-      <div className="flex items-center gap-1.5 text-xs leading-snug font-medium text-fg-2">
-        <span className={cn('size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" />
-        {label}
-      </div>
-      <div data-skeleton="text" className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-        <span className="text-2xl font-semibold text-foreground tabular-nums">{m.value}</span>
-        {money && m.amountInr !== undefined ? <span className={cn('text-sm font-semibold tabular-nums', TONE[tone].text)}>{formatInr(m.amountInr)}</span> : null}
+    <div className="flex min-w-0 flex-col bg-card px-4 py-3.5 shadow-[-1px_-1px_0_hsl(var(--border-subtle))]">
+      <div className="text-xs leading-4 font-medium text-fg-2">{label}</div>
+      <div data-skeleton="text" className="mt-1 flex flex-wrap items-baseline gap-x-2">
+        <span className="text-2xl leading-8 font-semibold text-foreground tabular-nums">{m.value}</span>
+        {money && m.amountInr !== undefined ? <span className="text-sm font-semibold text-fg-2 tabular-nums">{formatInr(m.amountInr)}</span> : null}
       </div>
       {m.denominator ? (
-        <div data-skeleton="block" className="mt-2">
-          <Meter value={m.value} max={m.denominator.value} tone={tone} className="h-1.5" label={`${label} of ${m.denominator.label}`} />
+        <div data-skeleton="block" className="mt-1.5">
+          <Meter value={m.value} max={m.denominator.value} tone={tone} className="h-1" label={`${label} of ${m.denominator.label}`} />
           <p className="mt-1 text-2xs text-muted-foreground tabular-nums">
             of {m.denominator.value} {m.denominator.label}
           </p>
         </div>
       ) : null}
-      <div className="min-h-3 flex-1" />
-      <p className="border-t border-border-subtle pt-2 text-2xs leading-snug text-fg-3">
-        {SOURCE_LABEL[m.source] ?? m.source} · {m.dateBasis}
-      </p>
+      {source ? <p className="mt-auto pt-2 text-2xs leading-snug text-muted-foreground">{basis(m)}</p> : null}
     </div>
   );
 }
 
-function TileGroup({ icon, tone, title, children }: { icon: LucideIcon; tone: Tone; title: string; children: React.ReactNode }) {
+/**
+ * F-828: related figures in one card. Every figure's source and date basis stay on screen (never dropped): said once
+ * under the title when the whole group shares them, otherwise under each figure.
+ */
+function TileGroup({ title, tiles, cols = 4, children }: { title: string; tiles: TileSpec[]; cols?: 3 | 4; children?: React.ReactNode }) {
+  const shared = new Set(tiles.map((t) => basis(t.m))).size === 1;
   return (
-    <div className="grid gap-2.5">
-      <h3 className="flex items-center gap-2 text-2xs font-semibold text-muted-foreground">
-        <IconTile icon={icon} tone={tone} size="sm" className="size-6 rounded-lg [&>svg]:size-3.5" />
-        {title}
-      </h3>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>
+    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <div className="border-b border-border-subtle px-4 py-3">
+        <h3 className="text-sm font-medium text-foreground">{title}</h3>
+        {shared ? <p className="mt-0.5 text-2xs text-muted-foreground">{basis(tiles[0].m)}</p> : null}
+      </div>
+      <div className={cn('grid grid-cols-2', cols === 3 ? 'lg:grid-cols-3' : 'lg:grid-cols-4')}>
+        {tiles.map((t) => (
+          <Tile key={t.label} {...t} source={!shared} />
+        ))}
+        {children}
+      </div>
     </div>
   );
 }
@@ -284,27 +279,36 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
     <>
       <section className="grid gap-4" aria-labelledby="calling-h">
         <SectionHeading id="calling-h" icon={PhoneCall} tone="sky" title="Calling operations" description="Records, provider-confirmed calls, callbacks and shares. Each figure shows its own source and date basis." />
-        <TileGroup icon={Users} tone="violet" title="Customer records">
-          <Tile label="Customer records uploaded" m={c.records.uploaded} tone="violet" />
-          <Tile label="Assigned" m={c.records.assigned} tone="violet" />
-          <Tile label="Active" m={c.records.active} tone="violet" />
-          <Tile label="Hidden" m={c.records.hidden} tone="slate" />
-        </TileGroup>
-        <TileGroup icon={PhoneCall} tone="sky" title="Calls">
-          <Tile label="Call attempts (provider-confirmed)" m={c.calls.attempts} tone="sky" />
-          <Tile label="Failed before provider" m={c.calls.failedBeforeProvider} tone="rose" />
-          <Tile label="Connected calls" m={c.calls.connected} tone="emerald" />
-          <Tile label="Not answered" m={c.calls.notAnswered} tone="amber" />
-          <Tile label="Failed (provider)" m={c.calls.failed} tone="rose" />
-          <Tile label="Unique customers contacted" m={c.calls.uniqueCustomersContacted} tone="sky" />
-          <Tile label="Recordings available" m={c.calls.recordingsAvailable} tone="sky" />
-        </TileGroup>
-        <TileGroup icon={CalendarClock} tone="amber" title="Callbacks & shares">
-          <Tile label="Callbacks due (open)" m={c.callbacks.due} tone="amber" />
-          <Tile label="Callbacks completed" m={c.callbacks.completed} tone="emerald" />
-          <Tile label="Shares recorded" m={c.shares.total} tone="teal" />
-          <Tile label="Shares delivered (status known)" m={c.shares.delivered} tone="teal" />
-        </TileGroup>
+        <TileGroup
+          title="Customer records"
+          tiles={[
+            { label: 'Customer records uploaded', m: c.records.uploaded, tone: 'violet' },
+            { label: 'Assigned', m: c.records.assigned, tone: 'violet' },
+            { label: 'Active', m: c.records.active, tone: 'violet' },
+            { label: 'Hidden', m: c.records.hidden, tone: 'slate' },
+          ]}
+        />
+        <TileGroup
+          title="Calls"
+          tiles={[
+            { label: 'Call attempts (provider-confirmed)', m: c.calls.attempts, tone: 'sky' },
+            { label: 'Failed before provider', m: c.calls.failedBeforeProvider, tone: 'rose' },
+            { label: 'Connected calls', m: c.calls.connected, tone: 'emerald' },
+            { label: 'Not answered', m: c.calls.notAnswered, tone: 'amber' },
+            { label: 'Failed (provider)', m: c.calls.failed, tone: 'rose' },
+            { label: 'Unique customers contacted', m: c.calls.uniqueCustomersContacted, tone: 'sky' },
+            { label: 'Recordings available', m: c.calls.recordingsAvailable, tone: 'sky' },
+          ]}
+        />
+        <TileGroup
+          title="Callbacks and shares"
+          tiles={[
+            { label: 'Callbacks due (open)', m: c.callbacks.due, tone: 'amber' },
+            { label: 'Callbacks completed', m: c.callbacks.completed, tone: 'emerald' },
+            { label: 'Shares recorded', m: c.shares.total, tone: 'teal' },
+            { label: 'Shares delivered (status known)', m: c.shares.delivered, tone: 'teal' },
+          ]}
+        />
         <div className="grid gap-4 md:grid-cols-2">
           <SectionCard icon={MessageSquareText} tone="sky" title="Customer-interest outcomes" description="Recorded by Telecallers · outcome recorded date. An outcome is not a bank application.">
             <Bars rows={Object.entries(c.outcomes).map(([k, v]) => ({ key: k, label: OUTCOME_LABEL[k] ?? k, count: v.value }))} max={sum(c.outcomes)} tone="sky" empty="No outcomes recorded." emptyIcon={MessageSquareText} />
@@ -316,11 +320,15 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
       </section>
       <section className="grid gap-4" aria-labelledby="adv-h">
         <SectionHeading id="adv-h" icon={Landmark} tone="indigo" title="Advisor leads & bank results" description="KBS leads and their bank status, exactly as the bank reported it." />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <Tile label="Leads created" m={a.leads.created} tone="violet" />
-          <Tile label="With a bank status" m={a.leads.misMatched} tone="indigo" />
-          <Tile label="Awaiting bank update" m={a.leads.awaitingMis} tone="slate" />
-        </div>
+        <TileGroup
+          title="Leads"
+          cols={3}
+          tiles={[
+            { label: 'Leads created', m: a.leads.created, tone: 'violet' },
+            { label: 'With a bank status', m: a.leads.misMatched, tone: 'indigo' },
+            { label: 'Awaiting bank update', m: a.leads.awaitingMis, tone: 'slate' },
+          ]}
+        />
         <div className="grid gap-4 lg:grid-cols-3">
           <DistCard title="Current stage" d={a.stage} />
           <DistCard title="Final decision" d={a.decision} />
@@ -334,21 +342,23 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
         >
           <Bars rows={a.bankReasons.top.map((r) => ({ key: r.value, label: r.value, count: r.count }))} tone="amber" empty="No bank reasons reported." emptyIcon={MessageSquareWarning} />
         </SectionCard>
-        <TileGroup icon={Wallet} tone="teal" title="Payouts">
-          <Tile label="Eligible" m={a.payouts.eligible} money tone="teal" />
-          <Tile label="Available to claim" m={a.payouts.available} money tone="teal" />
-          <Tile label="Requested" m={a.payouts.requested} money tone="sky" />
-          <Tile label="Approved, unpaid" m={a.payouts.approvedUnpaid} money tone="amber" />
-          <Tile label="On hold" m={a.payouts.onHold} money tone="rose" />
-          <Tile label="Paid (events)" m={a.payouts.paid} money tone="emerald" />
-          <div className="col-span-2 flex min-w-0 flex-col brand-gradient rounded-2xl border border-transparent p-5 text-white">
-            <div className="flex items-center justify-between gap-2 text-xs font-medium text-stone-100">
-              Confirmed transfers
-              <BadgeIndianRupee className="size-4" aria-hidden="true" />
+        <TileGroup
+          title="Payouts"
+          tiles={[
+            { label: 'Eligible', m: a.payouts.eligible, tone: 'teal', money: true },
+            { label: 'Available to claim', m: a.payouts.available, tone: 'teal', money: true },
+            { label: 'Requested', m: a.payouts.requested, tone: 'sky', money: true },
+            { label: 'Approved, unpaid', m: a.payouts.approvedUnpaid, tone: 'amber', money: true },
+            { label: 'On hold', m: a.payouts.onHold, tone: 'rose', money: true },
+            { label: 'Paid (events)', m: a.payouts.paid, tone: 'emerald', money: true },
+          ]}
+        >
+          <div className="col-span-2 flex min-w-0 flex-col bg-surface-muted px-4 py-3.5">
+            <div className="text-xs leading-4 font-medium text-fg-2">Confirmed transfers</div>
+            <div data-skeleton="text" className="mt-1 text-2xl leading-8 font-semibold text-foreground tabular-nums">
+              {formatInr(a.payouts.confirmedTransfersInr.amountInr ?? 0)}
             </div>
-            <div data-skeleton="text" className="mt-1.5 text-2xl font-semibold tabular-nums">{formatInr(a.payouts.confirmedTransfersInr.amountInr ?? 0)}</div>
-            <div className="min-h-3 flex-1" />
-            <p className="border-t border-white/15 pt-2 text-2xs leading-snug text-stone-100/90">Accounts payment · {a.payouts.confirmedTransfersInr.dateBasis}</p>
+            <p className="mt-auto pt-2 text-2xs leading-snug text-muted-foreground">{basis(a.payouts.confirmedTransfersInr)}</p>
           </div>
         </TileGroup>
       </section>
@@ -411,7 +421,7 @@ export async function OperationsDashboard({
   );
   if (!aside) {
     return (
-      <div className="flex flex-col gap-3 overflow-y-auto lg:h-[calc(100dvh-6rem)]">
+      <div className="flex flex-col gap-3 overflow-y-auto lg:h-[calc(100dvh-6rem)] [&>*]:shrink-0">
         {heading ?? <h1 className="sr-only">{title}</h1>}
         {body}
       </div>

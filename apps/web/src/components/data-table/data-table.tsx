@@ -32,8 +32,8 @@ export interface DataTableProps<TData extends RowData> {
    * sticky header, `pl-4`/`pr-4` edge padding). 'plain' keeps the `ui/table` container.
    */
   variant?: 'panel' | 'plain';
-  /** Phone card mode; 'compact' lays values two per line. Default true. */
-  responsive?: boolean | 'compact';
+  /** Phone card mode (rows become cards). Default true. */
+  responsive?: boolean;
   className?: string;
   containerClassName?: string;
   headerClassName?: string;
@@ -193,6 +193,7 @@ export function DataTable<TData extends RowData>({
                     <TableCell
                       key={cell.id}
                       data-label={label}
+                      data-wide={meta?.wide || undefined}
                       className={cn(
                         variant === 'panel' && (i === 0 ? 'pl-4' : i === cells.length - 1 ? 'pr-4' : undefined),
                         meta?.className,

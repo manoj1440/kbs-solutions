@@ -110,7 +110,7 @@ export function PayoutRequestsTable({
             {row.original.publicRef}
           </Link>
           <div className="mt-0.5 text-2xs text-muted-foreground">
-            {row.original.itemCount} card event(s)
+            {row.original.itemCount} card event{row.original.itemCount === 1 ? '' : 's'}
           </div>
         </>
       ),
@@ -176,7 +176,7 @@ export function PayoutRequestsTable({
       : c.display({
           id: 'approvals',
           header: 'Approvals',
-          meta: { cellClassName: 'text-xs' },
+          meta: { cellClassName: 'text-xs', wide: true },
           cell: ({ row }) => {
             const x = row.original;
             return (

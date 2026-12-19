@@ -29,18 +29,18 @@ export function DataTableColumnHeader<TData extends RowData, TValue>({
       <Button
         variant="ghost"
         size="sm"
-        className="-ml-2 h-7 px-2 text-xs font-medium text-muted-foreground"
+        className={cn('group/sort -ml-2 h-7 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground', sorted && 'text-foreground')}
         onClick={column.getToggleSortingHandler()}
         title={paged ? 'Sorts this page only' : undefined}
         aria-label={`Sort by ${title}`}
       >
         <span>{title}</span>
         {sorted === 'desc' ? (
-          <ArrowDown className="size-3 text-stone-900" aria-hidden="true" />
+          <ArrowDown className="size-3 text-foreground" aria-hidden="true" />
         ) : sorted === 'asc' ? (
-          <ArrowUp className="size-3 text-stone-900" aria-hidden="true" />
+          <ArrowUp className="size-3 text-foreground" aria-hidden="true" />
         ) : (
-          <ChevronsUpDown className="size-3 text-fg-3" aria-hidden="true" />
+          <ChevronsUpDown className="size-3 text-fg-3 transition-opacity group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100 [@media(hover:hover)]:opacity-0" aria-hidden="true" />
         )}
       </Button>
     </div>

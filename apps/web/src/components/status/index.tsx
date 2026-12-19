@@ -1,5 +1,5 @@
 import type { Provenance, StatusField, StatusKind, StatusTone } from '@kbs/shared';
-import { formatDateTime, payoutStateLabel, payoutStateTone, PROVENANCE_LABEL, statusTone } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, formatDateTime, payoutStateLabel, payoutStateTone, PROVENANCE_LABEL, statusTone } from '@kbs/shared';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -19,14 +19,26 @@ const TONE_DOT: Record<StatusTone, string> = {
   secondary: 'bg-fg-3',
 };
 
+/** A value the bank sent, in the bank's own words: ink text after a toned dot. "Awaiting…" is not a bank value, so it stays quiet. */
+export function BankValue({ tone, title, children }: { tone: StatusTone; title?: string; children: string }) {
+  const quiet = children === AWAITING_BANK_UPDATE || children === 'Not reported';
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs">
+      {quiet ? null : <span className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[tone])} aria-hidden="true" />}
+      <span title={title ?? children} className={cn('min-w-0 truncate', quiet ? 'text-muted-foreground' : 'font-semibold text-foreground')}>
+        {children}
+      </span>
+    </span>
+  );
+}
+
 function StatusBadge({ kind, field, label }: { kind: StatusKind; field: StatusField; label?: string }) {
   return (
     <span className="inline-flex min-w-0 max-w-full items-baseline gap-1.5">
       {label ? <span className="shrink-0 text-2xs font-medium text-muted-foreground">{label}:</span> : null}
-      <span className={cn('size-1.5 shrink-0 -translate-y-px self-center rounded-full', TONE_DOT[statusTone(kind, field)])} aria-hidden="true" />
-      <span title={field.raw ?? undefined} className="min-w-0 max-w-full truncate text-xs font-semibold text-foreground">
+      <BankValue tone={statusTone(kind, field)} title={field.raw ?? undefined}>
         {field.display}
-      </span>
+      </BankValue>
     </span>
   );
 }

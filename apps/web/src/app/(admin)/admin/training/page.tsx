@@ -28,7 +28,7 @@ export default async function TrainingAdmin() {
         <MiniStat label="Videos uploaded" value={`${videos} / ${mods.data.length}`} hint="One video per module" tone="violet" />
         <MiniStat label="Drafts awaiting publish" value={drafts} hint="Unpublished drafts" tone={drafts ? 'amber' : 'slate'} />
       </StatStrip>
-      <section aria-label="Training modules" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+      <section aria-label="Training modules" className="flex min-h-0 flex-initial flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex items-center justify-end gap-2 border-b border-border-subtle p-3">
           <Button variant="outline" size="sm" className="h-9" asChild>
             <Link href="/admin/training/team">

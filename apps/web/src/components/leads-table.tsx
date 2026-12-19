@@ -62,8 +62,8 @@ export function LeadsTable({ rows, basePath, showAdvisor = false }: { rows: Lead
             <Link className="truncate font-semibold text-foreground hover:text-primary" href={`${basePath}/${row.original.id}`}>
               {row.original.customer.name}
             </Link>
-            <div className="truncate text-xs text-muted-foreground tabular-nums">
-              {row.original.customer.mobileMasked ?? ''} · <code>{row.original.kbsRef}</code>
+            <div className="truncate text-2xs text-muted-foreground tabular-nums" title={row.original.kbsRef}>
+              {row.original.customer.mobileMasked ?? ''} · <span>{row.original.kbsRef}</span>
             </div>
           </div>
         </div>
@@ -88,12 +88,16 @@ export function LeadsTable({ rows, basePath, showAdvisor = false }: { rows: Lead
       cell: ({ row }) => (
         <div className="grid min-w-0 gap-0.5">
           <div className="truncate font-medium text-foreground">{row.original.card.name}</div>
-          <div className="truncate text-xs text-muted-foreground">
-            {row.original.card.crosswalked && row.original.card.crosswalked.id !== row.original.card.id
-              ? ` · ${row.original.card.crosswalked.productCode} → ${row.original.card.crosswalked.name}`
-              : ''}
-            {!fullTable && row.original.lastMatchedAt ? ` · bank ${formatDateTime(row.original.lastMatchedAt)}` : !fullTable ? ' · no bank update yet' : ''}
-          </div>
+          {row.original.card.crosswalked && row.original.card.crosswalked.id !== row.original.card.id ? (
+            <div className="truncate text-2xs text-muted-foreground">
+              Bank: {row.original.card.crosswalked.productCode} {row.original.card.crosswalked.name}
+            </div>
+          ) : null}
+          {!fullTable ? (
+            <div className="truncate text-2xs text-muted-foreground tabular-nums">
+              {row.original.lastMatchedAt ? `Updated ${formatDateTime(row.original.lastMatchedAt)}` : 'No bank update yet'}
+            </div>
+          ) : null}
         </div>
       ),
     }),
@@ -224,7 +228,7 @@ export function LeadsTable({ rows, basePath, showAdvisor = false }: { rows: Lead
         columns={columns}
         data={rows}
         getRowId={(row) => row.id}
-        responsive={fullTable ? false : 'compact'}
+        responsive={!fullTable}
         className={fullTable ? 'min-w-[1800px]' : showAdvisor ? 'lead-overview-table with-advisor' : 'lead-overview-table'}
         containerClassName="rounded-none! border-0! lg:h-full lg:overflow-y-auto"
         initialSorting={[{ id: 'leadCreatedAt', desc: true }]}

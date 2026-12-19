@@ -87,7 +87,6 @@ export function TrainingTeamTable({ rows, linkBase }: { rows: TrainingTeamRow[];
   return (
     <DataTable
       variant="panel"
-      responsive="compact"
       columns={columns}
       data={rows}
       getRowId={(r) => r.telecaller.id}
