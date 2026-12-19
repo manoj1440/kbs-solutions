@@ -114,16 +114,28 @@ export class AllocationService {
     const plan = this.plan(algorithm, pool, records);
     const perTelecaller: Record<string, number> = {};
     const now = new Date();
+    const byUser = new Map<string, string[]>();
+    for (const [recordId, userId] of plan) {
+      const ids = byUser.get(userId);
+      if (ids) ids.push(recordId);
+      else byUser.set(userId, [recordId]);
+    }
     await this.prisma.client.$transaction(async (tx) => {
-      for (const [recordId, userId] of plan) {
-        await tx.callingRecord.update({ where: { id: recordId }, data: { assignedTelecallerUserId: userId, assignedAt: now } });
-        await tx.allocationEvent.create({
-          data: { callingRecordId: recordId, fromTelecallerUserId: null, toTelecallerUserId: userId, batchId, actorUserId: actor.userId, reason: 'AUTO_ALLOCATION', algorithmVersion: `${algorithm}:${ALLOCATION_ALGORITHM_VERSION}` },
-        });
-        perTelecaller[userId] = (perTelecaller[userId] ?? 0) + 1;
-      }
+      // first, so that a second run of this batch waits here
       await tx.customerImportBatch.update({ where: { id: batchId }, data: { allocatedAt: now } });
-    });
+      for (const [userId, recordIds] of byUser) {
+        for (let i = 0; i < recordIds.length; i += 500) {
+          // still unassigned? another run may have given the record out since the plan was made
+          const given = await tx.callingRecord.updateManyAndReturn({ where: { id: { in: recordIds.slice(i, i + 500) }, assignedTelecallerUserId: null, hiddenAt: null }, data: { assignedTelecallerUserId: userId, assignedAt: now }, select: { id: true } });
+          if (!given.length) continue;
+          await tx.allocationEvent.createMany({
+            data: given.map((r) => ({ callingRecordId: r.id, fromTelecallerUserId: null, toTelecallerUserId: userId, batchId, actorUserId: actor.userId, reason: 'AUTO_ALLOCATION', algorithmVersion: `${algorithm}:${ALLOCATION_ALGORITHM_VERSION}` })),
+          });
+          perTelecaller[userId] = (perTelecaller[userId] ?? 0) + given.length;
+        }
+      }
+    }, { timeout: Math.max(30_000, plan.size * 5), maxWait: 10_000 });
+    const assigned = Object.values(perTelecaller).reduce((x, y) => x + y, 0);
     for (const [userId, n] of Object.entries(perTelecaller)) {
       await this.notifications.notify({
         recipientUserId: userId,
@@ -135,8 +147,8 @@ export class AllocationService {
         dedupeKey: `assignment:${batchId}:${userId}:${now.getTime()}`,
       });
     }
-    RequestContextStore.audit({ entityId: batchId, after: { algorithm, assigned: plan.size, unassigned: records.length - plan.size, perTelecaller } });
-    return { batchId, ran: true, assigned: plan.size, unassigned: records.length - plan.size, perTelecaller, algorithm };
+    RequestContextStore.audit({ entityId: batchId, after: { algorithm, assigned, unassigned: records.length - plan.size, perTelecaller } });
+    return { batchId, ran: true, assigned, unassigned: records.length - plan.size, perTelecaller, algorithm };
   }
 
   /**
@@ -215,7 +227,7 @@ export class AllocationService {
         await tx.allocationEvent.create({ data: { callingRecordId: m.record.id, fromTelecallerUserId: m.from, toTelecallerUserId: m.to, batchId: m.record.batchId, actorUserId: trigger.actorUserId, reason: `REBALANCE: ${trigger.reason}`, algorithmVersion: `REBALANCE:${ALLOCATION_ALGORITHM_VERSION}` } });
         perTelecaller[m.to] = (perTelecaller[m.to] ?? 0) + 1;
       }
-    });
+    }, { timeout: Math.max(30_000, moves.length * 20), maxWait: 10_000 });
     for (const [userId, n] of Object.entries(perTelecaller)) {
       await this.notifications.notify({
         recipientUserId: userId,

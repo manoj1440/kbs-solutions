@@ -177,4 +177,18 @@ describe('F-303 customer list import + F-305 allocation', () => {
     const s = await setupManagerAndTelecaller(app, prisma, '00005');
     await api().get('/api/v1/calling-list/batches').set(auth(s.manager.accessToken)).expect(403);
   });
+
+  it('a 12,000-customer list confirmed twice at once is saved and handed out once', async () => {
+    await makeTrainedTelecaller('30077');
+    await api().put('/api/v1/config/compliance.callingListConsentConfirmedByCompliance').set(auth(adminToken)).send({ value: true, reason: 'test' }).expect(200);
+    const size = 12_000;
+    const fileId = await upload(await workbook(Array.from({ length: size }, (_, i) => [`Big ${i}`, 'ABCDE1234F', 9300000000 + i, 302001])), 'big.xlsx');
+    const id = (await api().post('/api/v1/calling-list/batches').set(auth(adminToken)).set('idempotency-key', idem()).send({ fileId }).expect(201)).body.data.id as string;
+    const confirm = () => api().post(`/api/v1/calling-list/batches/${id}/confirm`).set(auth(adminToken)).set('idempotency-key', idem()).send({ consentRepresentationConfirmed: true, sourceVendor: 'Test vendor', permittedUseBasis: 'Test consent' });
+    const both = await Promise.all([confirm(), confirm()]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(await prisma.callingRecord.count({ where: { batchId: id } })).toBe(size);
+    expect(await prisma.callingRecord.count({ where: { batchId: id, assignedTelecallerUserId: { not: null }, resolvedCity: 'Jaipur', panLast4: '234F' } })).toBe(size);
+    expect(await prisma.allocationEvent.count({ where: { callingRecord: { batchId: id } } })).toBe(size);
+  }, 120_000);
 });

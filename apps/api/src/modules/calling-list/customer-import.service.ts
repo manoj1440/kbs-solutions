@@ -218,32 +218,31 @@ export class CustomerImportService {
     const report = this.summarise(evals);
     const attested = Boolean(body.consentRepresentationConfirmed);
 
+    const records = evals.map((e) => {
+      const status = this.classify(e.issues);
+      const loc = e.pincode ? locations.get(e.pincode) : undefined;
+      return {
+        batchId: id,
+        sourceRowNumber: e.sourceRowNumber,
+        fullName: e.fullName || '(blank)',
+        mobile: e.mobile ?? `invalid:${id}:${e.sourceRowNumber}`,
+        panEncrypted: e.pan ? this.crypto.encrypt(e.pan) : null,
+        panLast4: e.pan ? e.pan.slice(-4) : null,
+        pincode: e.pincode ?? '000000',
+        resolvedCity: loc?.district ?? null,
+        resolvedState: loc?.state ?? null,
+        locationResolved: Boolean(loc),
+        reviewStatus: status,
+        reviewReason: e.issues.length ? e.issues.join(',') : null,
+        suppressed: e.issues.includes(RowIssue.SUPPRESSED),
+        hiddenAt: status === 'EXCLUDED' ? new Date() : null,
+        hiddenReason: status === 'EXCLUDED' ? e.issues.join(',') : null,
+      };
+    });
     await this.prisma.client.$transaction(async (tx) => {
-      for (const e of evals) {
-        const status = this.classify(e.issues);
-        const loc = e.pincode ? locations.get(e.pincode) : undefined;
-        await tx.callingRecord.create({
-          data: {
-            batchId: id,
-            sourceRowNumber: e.sourceRowNumber,
-            fullName: e.fullName || '(blank)',
-            mobile: e.mobile ?? `invalid:${id}:${e.sourceRowNumber}`,
-            panEncrypted: e.pan ? this.crypto.encrypt(e.pan) : null,
-            panLast4: e.pan ? e.pan.slice(-4) : null,
-            pincode: e.pincode ?? '000000',
-            resolvedCity: loc?.district ?? null,
-            resolvedState: loc?.state ?? null,
-            locationResolved: Boolean(loc),
-            reviewStatus: status,
-            reviewReason: e.issues.length ? e.issues.join(',') : null,
-            suppressed: e.issues.includes(RowIssue.SUPPRESSED),
-            hiddenAt: status === 'EXCLUDED' ? new Date() : null,
-            hiddenReason: status === 'EXCLUDED' ? e.issues.join(',') : null,
-          },
-        });
-      }
-      await tx.customerImportBatch.update({
-        where: { id },
+      // claim the batch first: of two confirms at once only one writes the rows
+      const claimed = await tx.customerImportBatch.updateMany({
+        where: { id, status: 'VALIDATED' },
         data: {
           status: 'IMPORTED',
           totals: { rows: evals.length, imported: report.accepted, needsReview: report.needsReview, excluded: report.excluded, byIssue: report.byIssue },
@@ -252,7 +251,9 @@ export class CustomerImportService {
           permittedUseBasis: body.permittedUseBasis,
         },
       });
-    });
+      if (!claimed.count) throw new AppError('CONFLICT', 'This list is already imported.');
+      for (let i = 0; i < records.length; i += 500) await tx.callingRecord.createMany({ data: records.slice(i, i + 500) });
+    }, { timeout: Math.max(30_000, records.length * 5), maxWait: 10_000 });
     RequestContextStore.audit({ entityId: id, after: { imported: report.accepted, needsReview: report.needsReview, excluded: report.excluded, attested } });
 
     const allocation = await this.allocation.allocateBatchIfAllowed(actor, id);
