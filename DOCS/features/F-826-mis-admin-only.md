@@ -1,6 +1,6 @@
 # F-826 MIS stays in the Admin panel
 
-Status: IN REVIEW (2026-12-19, session 33). Owner request: "a lot of places including managers, advisors I see the MIS
+Status: DONE (2026-12-19, session 33). Owner request: "a lot of places including managers, advisors I see the MIS
 match … we dont want to tell them how we are populating the results, so they should be able to see the status of that
 lead only and everything related to the lead. MIS is only for the admin panel where he uploads MIS so all the leads can
 be updated".

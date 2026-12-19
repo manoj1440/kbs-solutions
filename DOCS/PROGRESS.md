@@ -2,8 +2,14 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-19, session 32)
+## Current state (as of 2026-12-19, session 33)
 
+- **Session 33 (F-826, owner request): MIS stays in the Admin panel.** Managers, Advisors, Telecallers and Accounts read the lead's status and everything about the lead, and nothing about the upload behind it. Rules: `DOCS/features/F-826-mis-admin-only.md`.
+  - **Where:** cut in the API (`seesMisSource`, `apps/api/src/common/mis-source.ts`), so the data is not sent, not only hidden. Plain wording now lives in `@kbs/shared`; `lib/bank-text.ts` is gone. Migration `20261219120000_plain_bank_status_text` reworded stored messages.
+  - **Tests:** CI green on `aa9fb22` (types, lint, unit, API e2e, browser smoke). New e2e `mis-admin-only` reads each role's endpoints and fails on any MIS trace; it found two leaks the search had missed (the frozen copy of a payout request, the id of a pending action).
+  - **Live on `aa9fb22` (API, web, app update for 0.3.0):** Manager app (home, notifications, Advisors, Advisor, lead), nine `/manager` web pages opened as Admin, and three Accounts pages show no trace; an old message reads the new way; the previous app version still opens a lead. Admin still sees `KBS-M-3PJPMG5Q`, the raw columns and the uploader.
+  - **Not checked live:** Advisor and Telecaller screens (nobody signed in; covered by e2e).
+  - **Left as is:** the draft privacy notice names "bank report (MIS)"; a change needs a new version and new acceptances. Internal names (`/leads/:id/mis-history`, `BANK_MIS`) stay for installed apps; no screen shows them.
 - **Session 32 (F-825, owner request): a Manager earns a share when their Advisor's card is activated.** The Advisor-to-Advisor share already existed (F-824); the Manager's was left outside KBS (F-822), and this replaces that decision. Rules and places: `DOCS/features/F-825-manager-team-share.md`.
   - **Rules:** one level only, at most one share per card, the Admin sets the amount and alone approves, and a Manager needs approved bank details before requesting. Only leads created on or after `payouts.managerShareFrom` (default 2026-12-19) count, so a share already settled by hand is not paid twice.
   - **Privacy:** after an Advisor moves, the new Manager does not see the earlier Manager's share.
