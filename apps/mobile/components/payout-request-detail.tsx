@@ -33,7 +33,7 @@ export interface PayoutRequestDto {
   state: string;
   advisor: { id: string; fullName: string };
   managerApprover: { id: string; fullName: string } | null;
-  /** false = requested by a Manager for their own leads: the Admin alone approves (F-823). */
+  /** false = requested by a Manager for themselves: the Admin alone approves (F-823, F-825). */
   managerStepRequired?: boolean;
   itemCount: number;
   /** Set by Admin's approval; null until then (and for the Advisor until paid). */

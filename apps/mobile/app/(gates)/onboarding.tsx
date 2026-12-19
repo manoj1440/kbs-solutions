@@ -102,7 +102,7 @@ export default function OnboardingGate() {
   const [codeCheck, setCodeCheck] = useState<'valid' | 'invalid' | null>(null);
   const isManager = user?.role === 'MANAGER';
   const PROGRESS = isManager ? MANAGER_PROGRESS : ADVISOR_PROGRESS;
-  const title = isManager ? 'Your details to sell cards' : 'Advisor onboarding';
+  const title = isManager ? 'Your details to get paid' : 'Advisor onboarding';
 
   const load = useCallback(async () => {
     try {
@@ -623,7 +623,7 @@ export default function OnboardingGate() {
               </View>
               <Muted className="text-center text-xs">
                 {isManager
-                  ? 'KBS reviews these details before you can create leads of your own.'
+                  ? 'KBS reviews these details before you can create leads or request your earnings.'
                   : v.requiresAdminReview
                     ? 'KBS reviews every new Advisor before activation.'
                     : 'Your account activates immediately after submission.'}
@@ -650,7 +650,7 @@ export default function OnboardingGate() {
               </View>
               <Text className="text-center text-base">
                 Submitted {v.submittedAt ? formatDateTime(v.submittedAt) : ''}. You will be notified
-                when {isManager ? 'you can start creating leads' : 'your account is ready'}.
+                when {isManager ? 'you can create leads and request your earnings' : 'your account is ready'}.
               </Text>
             </>
           ),

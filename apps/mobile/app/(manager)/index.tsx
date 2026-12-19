@@ -56,6 +56,11 @@ interface AwaitingRow {
   /** Set by Admin's approval — null while the request waits for the Manager. */
   totalAmountInr: number | null;
 }
+/** F-825: the Manager's own money: cards they sold and their share on their Advisors' cards. */
+interface MyLedger {
+  rows: { kind: string; state: string }[];
+  totals: { available: { count: number }; paid: { amountInr: number } };
+}
 interface CallerRow {
   id: string;
   fullName: string;
@@ -158,13 +163,14 @@ function TeamRow({ item, index }: { item: TeamUser; index: number }) {
 
 /** F-201 / F-702: Manager team overview — same numbers as the web Manager dashboard (one API), each labelled with its source. */
 export default function ManagerHome() {
-  const { user } = useSession();
+  const { user, gates } = useSession();
   const [rows, setRows] = useState<TeamUser[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [awaiting, setAwaiting] = useState<{ rows: AwaitingRow[]; total: number } | null>(null);
   const [pending, setPending] = useState<PendingAction[] | null>(null);
   const [callers, setCallers] = useState<CallerRow[] | null>(null);
   const [mis, setMis] = useState<MisFreshness | null>(null);
+  const [mine, setMine] = useState<MyLedger | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -178,6 +184,7 @@ export default function ManagerHome() {
       api.get<PendingAction[]>('/pending-actions'),
       api.get<{ telecallers: CallerRow[] }>('/calling/team/overview'),
       api.get<MisFreshness>('/mis/freshness'),
+      api.get<MyLedger>('/payouts/me/ledger'),
     ]);
     try {
       const [r, d] = await Promise.all([
@@ -189,7 +196,7 @@ export default function ManagerHome() {
     } catch (e) {
       setError(e instanceof ApiClientError ? e.message : 'Could not load your team.');
     }
-    const [aw, pa, ov, mf] = await extra;
+    const [aw, pa, ov, mf, my] = await extra;
     setAwaiting(
       aw.status === 'fulfilled'
         ? {
@@ -207,6 +214,7 @@ export default function ManagerHome() {
         : null,
     );
     setMis(mf.status === 'fulfilled' ? mf.value.data : null);
+    setMine(my.status === 'fulfilled' ? my.value.data : null);
     setLoading(false);
     setLoaded(true);
   }, []);
@@ -221,6 +229,16 @@ export default function ManagerHome() {
   const advisors = rows.filter((u) => u.role === 'ADVISOR');
   const team = [...telecallers, ...advisors];
   const name = user?.fullName ?? '';
+  const toClaim = mine?.totals.available.count ?? 0;
+  const sharesToClaim =
+    mine?.rows.filter((r) => r.kind === 'REFERRAL' && r.state === 'ELIGIBLE_AVAILABLE').length ?? 0;
+  const earningsNote = !mine
+    ? loaded
+      ? 'Could not load. Pull down to try again.'
+      : 'Loading…'
+    : toClaim === 0
+      ? 'Your sales, and your share when your Advisors’ cards are activated'
+      : `${toClaim} to claim${sharesToClaim ? `, ${sharesToClaim} from your team` : ''}${gates?.onboarding.complete ? '' : '. Add your bank details first'}`;
   const s = summary;
   const heroTiles: [string, M | undefined, 'call' | 'call-outline' | 'alarm' | 'share-social'][] = [
     ['Call attempts', s?.calling.calls.attempts, 'call-outline'],
@@ -285,9 +303,30 @@ export default function ManagerHome() {
                 <View className="flex-1">
                   <RNText className="font-medium text-base text-ink">My sales</RNText>
                   <RNText className="font-normal text-sm text-[#737373]">
-                    Create leads and see your own earnings
+                    Create leads of your own
                   </RNText>
                 </View>
+                <Icon name="chevron-forward" size={18} color={colors.subtle} />
+              </PressableScale>
+
+              {/* F-825: visible before bank details are given; the selling area then asks for them */}
+              <PressableScale
+                accessibilityLabel={`My earnings. ${mine ? formatInr(mine.totals.paid.amountInr) : ''} ${earningsNote}`}
+                onPress={() => router.push('/(advisor)/payouts' as never)}
+                className="mt-2 flex-row items-center gap-3 rounded-2xl bg-white px-4 py-3"
+              >
+                <View className="h-10 w-10 items-center justify-center rounded-full bg-raised">
+                  <Icon name="wallet-outline" size={20} color={colors.ink} />
+                </View>
+                <View className="flex-1">
+                  <RNText className="font-medium text-base text-ink">My earnings</RNText>
+                  <RNText className="font-normal text-sm text-[#737373]">{earningsNote}</RNText>
+                </View>
+                {mine ? (
+                  <RNText className="font-medium text-base text-ink tabular-nums">
+                    {formatInr(mine.totals.paid.amountInr)}
+                  </RNText>
+                ) : null}
                 <Icon name="chevron-forward" size={18} color={colors.subtle} />
               </PressableScale>
 

@@ -24,7 +24,7 @@ env:
 - inputText: ${OTP}
 - assertVisible: "Team calling today"
 - tapOn: "My sales"
-- assertVisible: "Your details to sell cards"
+- assertVisible: "Your details to get paid"
 - assertNotVisible: "Total earnings"
 - tapOn: "Back to team"
 - assertVisible: "Team calling today"

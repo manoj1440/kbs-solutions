@@ -34,6 +34,7 @@ import {
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { withBank } from '@/lib/cards';
+import { useSession } from '@/lib/session';
 
 interface LedgerRow {
   /** F-824: REFERRAL = a share on a lead of `sourceAdvisor`, an Advisor who joined with the payee's code */
@@ -103,6 +104,7 @@ const POSITION_TONE: Record<
  * card events, review the itemised amount, submit one request (idempotent), and open past requests.
  */
 export default function Payouts() {
+  const isManager = useSession().user?.role === 'MANAGER'; // F-823: no Manager step on a Manager's own request
   const [ledger, setLedger] = useState<Ledger | null>(null);
   const [requests, setRequests] = useState<Req[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
@@ -163,6 +165,9 @@ export default function Payouts() {
     }
   };
   const t = ledger?.totals;
+  // F-824 / F-825: how much of this list is the share on cards of Advisors who joined with your code
+  const shares = ledger?.rows.filter((r) => r.kind === 'REFERRAL') ?? [];
+  const sharesIn = (state: string) => shares.filter((r) => r.state === state).length;
   // rate-free payouts: card counts per stage; money appears only as what was paid
   const tiles: [string, Tot | undefined][] = [
     ['Activated cards', t?.eligible],
@@ -269,6 +274,17 @@ export default function Payouts() {
                 </View>
               ))}
             </View>
+            {shares.length ? (
+              <View className="gap-0.5 border-t border-line py-3">
+                <RNText className="font-medium text-sm text-ink">
+                  Team shares: {shares.length} of {ledger?.rows.length}
+                </RNText>
+                <Muted className="text-xs">
+                  {sharesIn('ELIGIBLE_AVAILABLE')} to claim, {sharesIn('PAID')} paid. Earned on cards
+                  of Advisors who joined with your code.
+                </Muted>
+              </View>
+            ) : null}
             <View className="border-t border-line pt-3">
               {ledger ? (
                 <MetaLine icon="business-outline">
@@ -287,8 +303,10 @@ export default function Payouts() {
 
         <Appear index={2}>
           <Callout kind="neutral">
-            A card appears here once the bank MIS reports it activated. Your Manager approves your
-            request, then KBS decides the amount and pays it.
+            A card appears here once the bank MIS reports it activated.{' '}
+            {isManager
+              ? 'You also earn a share on the cards of Advisors who joined with your code. KBS approves your request, decides the amount and pays it.'
+              : 'Your Manager approves your request, then KBS decides the amount and pays it.'}
           </Callout>
         </Appear>
 
@@ -455,7 +473,10 @@ export default function Payouts() {
             >
               <View className="flex-1">
                 <Text className="font-medium text-md">{c.customer}</Text>
-                <Muted className="text-xs">{c.kbsRef}</Muted>
+                <Muted className="text-xs">
+                  {c.kbsRef}
+                  {c.kind === 'REFERRAL' ? ` · team share, lead of ${c.sourceAdvisor?.fullName ?? 'your team'}` : ''}
+                </Muted>
               </View>
             </View>
           ))}
@@ -464,8 +485,9 @@ export default function Payouts() {
           {chosen.length} activated card{chosen.length === 1 ? '' : 's'}
         </Muted>
         <Callout kind="info">
-          Your Manager approves first, then KBS decides the amount and pays it. You will see the
-          amount once it is paid.
+          {isManager
+            ? 'KBS approves the request, decides the amount and pays it.'
+            : 'Your Manager approves first, then KBS decides the amount and pays it. You will see the amount once it is paid.'}
         </Callout>
         <ErrorText>{error}</ErrorText>
       </BottomSheet>

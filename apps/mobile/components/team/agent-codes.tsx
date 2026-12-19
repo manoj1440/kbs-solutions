@@ -1,7 +1,7 @@
 import { ApiClientError } from '@kbs/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Text as RNText, View } from 'react-native';
+import { Share, Text as RNText, View } from 'react-native';
 
 import { Button, Card, Icon, SectionHeader, Skeleton } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -95,9 +95,19 @@ export function MyAgentCodes() {
               ))}
             </View>
             <RNText className="font-normal text-sm text-[#525252]">
-              Share this code with Advisors — they enter it during signup or in Profile to report to
-              you.
+              Advisors who enter this code when signing up, or later in Profile, report to you. You
+              earn a share when the bank activates a card on one of their leads.
             </RNText>
+            <Button
+              title="Share my code"
+              icon="share-social-outline"
+              variant="outline"
+              onPress={() =>
+                void Share.share({
+                  message: `Join KBS Solutions as an Advisor. Enter my Agent Code ${codes[0]!.code} when you sign up.`,
+                })
+              }
+            />
           </>
         )}
       </Card>
