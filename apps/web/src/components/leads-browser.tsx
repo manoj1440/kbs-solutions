@@ -26,7 +26,7 @@ export type LeadsSearch = Partial<
     | 'stage'
     | 'decision'
     | 'activation'
-    | 'misFreshness'
+    | 'lastUpdate'
     | 'actionable'
     | 'sort'
     | 'page'
@@ -70,8 +70,12 @@ export async function LeadsBrowser({ basePath, sp, title }: { basePath: string; 
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (v) qs.set(k, v);
   qs.set('pageSize', '50');
+  // the address bar is a Manager's too: the API's own filter name stays out of it (F-826)
+  const apiQs = new URLSearchParams(qs);
+  apiQs.delete('lastUpdate');
+  if (sp.lastUpdate) apiQs.set('misFreshness', sp.lastUpdate);
   const [list, filters, summary] = await Promise.all([
-    apiFetch<LeadStatusRow[]>(`/leads?${qs.toString()}`),
+    apiFetch<LeadStatusRow[]>(`/leads?${apiQs.toString()}`),
     apiFetch<LeadFilterOptions>('/leads/filters'),
     apiFetch<Summary>(`/leads/summary${sp.advisorId ? `?advisorId=${sp.advisorId}` : ''}`).then((r) => r.data), // F-822: one Advisor's figures when filtered
   ]);
@@ -85,8 +89,8 @@ export async function LeadsBrowser({ basePath, sp, title }: { basePath: string; 
     return `${basePath}?${q.toString()}`;
   };
   const advisors = filters.data.advisors ?? [];
-  const filtered = Boolean(sp.advisorId || sp.q || sp.bankId || sp.cardId || sp.stage || sp.decision || sp.activation || sp.from || sp.to || sp.misFreshness || sp.actionable);
-  const advanced = (['from', 'to', 'stage', 'decision', 'activation', 'misFreshness', 'actionable'] as const).filter((k) => sp[k]).length;
+  const filtered = Boolean(sp.advisorId || sp.q || sp.bankId || sp.cardId || sp.stage || sp.decision || sp.activation || sp.from || sp.to || sp.lastUpdate || sp.actionable);
+  const advanced = (['from', 'to', 'stage', 'decision', 'activation', 'lastUpdate', 'actionable'] as const).filter((k) => sp[k]).length;
   return (
     <div className="flex flex-col gap-3 lg:h-[calc(100dvh-6rem)]">
       <h1 className="sr-only">{title}</h1>
@@ -154,8 +158,8 @@ export async function LeadsBrowser({ basePath, sp, title }: { basePath: string; 
               <Field label="Created to" htmlFor="to">
                 <input id="to" name="to" type="date" defaultValue={sp.to ?? ''} className={cn(selectClass, 'h-9')} />
               </Field>
-              <Field label="Last bank update" htmlFor="misFreshness">
-                <select id="misFreshness" name="misFreshness" defaultValue={sp.misFreshness ?? ''} className={cn(selectClass, 'h-9')}>
+              <Field label="Last bank update" htmlFor="lastUpdate">
+                <select id="lastUpdate" name="lastUpdate" defaultValue={sp.lastUpdate ?? ''} className={cn(selectClass, 'h-9')}>
                   <option value="">Any</option>
                   {MIS_FRESHNESS.map((f) => (
                     <option key={f} value={f}>

@@ -163,11 +163,11 @@ function DistCard({ title, d }: { title: string; d: Dist }) {
   );
 }
 
-const FILTER_KEYS = ['from', 'to', 'managerId', 'telecallerId', 'advisorId', 'bankId', 'cardId', 'pincode', 'state', 'misRecency'] as const;
-/** Query string of the dashboard filters present in `sp` (other params are ignored). */
+const FILTER_KEYS = ['from', 'to', 'managerId', 'telecallerId', 'advisorId', 'bankId', 'cardId', 'pincode', 'state', 'lastUpdate'] as const;
+/** API query of the dashboard filters present in `sp` (other params are ignored); the address bar says `lastUpdate` (F-826). */
 export function opsQuery(sp: Record<string, string | undefined>) {
   const qs = new URLSearchParams();
-  for (const k of FILTER_KEYS) if (sp[k]) qs.set(k, sp[k] as string);
+  for (const k of FILTER_KEYS) if (sp[k]) qs.set(k === 'lastUpdate' ? 'misRecency' : k, sp[k] as string);
   return qs.toString();
 }
 
@@ -180,8 +180,8 @@ export async function OpsFilters({ basePath, sp, hidden }: { basePath: string; s
   const telecallers = users.filter((u) => u.role === 'TELECALLER');
   const advisors = users.filter((u) => u.role === 'ADVISOR');
   const managers = users.filter((u) => u.role === 'MANAGER');
-  const more = Boolean(sp.managerId || sp.pincode || sp.state || sp.misRecency);
-  const moreCount = ['managerId', 'pincode', 'state', 'misRecency'].filter((k) => sp[k]).length;
+  const more = Boolean(sp.managerId || sp.pincode || sp.state || sp.lastUpdate);
+  const moreCount = ['managerId', 'pincode', 'state', 'lastUpdate'].filter((k) => sp[k]).length;
   return (
     <Form className="rounded-2xl border border-border bg-card p-4 shadow-card" action={basePath}>
       {Object.entries(hidden ?? {}).map(([k, v]) => (
@@ -261,7 +261,7 @@ export async function OpsFilters({ basePath, sp, hidden }: { basePath: string; s
             <input id="ops-state" className={selectClass} name="state" defaultValue={sp.state ?? ''} placeholder="e.g. Rajasthan" />
           </Field>
           <Field label="Last bank update" htmlFor="ops-recency" className="col-span-2 sm:col-span-1">
-            <select id="ops-recency" className={selectClass} name="misRecency" defaultValue={sp.misRecency ?? ''}>
+            <select id="ops-recency" className={selectClass} name="lastUpdate" defaultValue={sp.lastUpdate ?? ''}>
               <option value="">Any</option>
               <option value="within7">In last 7 days</option>
               <option value="within30">In last 30 days</option>
