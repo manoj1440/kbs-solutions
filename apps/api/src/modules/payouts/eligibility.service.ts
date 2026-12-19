@@ -63,9 +63,8 @@ export class PayoutEligibilityService {
     } else {
       const parent = (await this.hierarchy.currentParentId(lead.advisorUserId)) ?? (await this.hierarchy.adminUserId());
       const ent = await this.prisma.client.payoutEntitlement.create({
-        data: { leadId, advisorUserId: lead.advisorUserId, reportingParentSnapshot: parent, bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${leadId}:activation`, evidenceBatchId: batchId, evidenceMisRowId: misRow?.id ?? null, triggerFieldValue: value, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE' },
+        data: { leadId, advisorUserId: lead.advisorUserId, reportingParentSnapshot: parent, bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${leadId}:activation`, evidenceBatchId: batchId, evidenceMisRowId: misRow?.id ?? null, triggerFieldValue: value, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId, reason: `Card activated: cardActivationStatus = "${value}"` } } },
       });
-      await this.prisma.client.payoutEntitlementEvent.create({ data: { entitlementId: ent.id, fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId, reason: `Card activated: cardActivationStatus = "${value}"` } });
       await this.notifications.notify({ recipientUserId: lead.advisorUserId, kind: 'PAYOUT_ELIGIBLE', title: 'Card activated — request your payout', body: `${lead.publicRef}: the bank reports the card as activated. You can request the payout now.`, deepLink: { entityType: 'Lead', entityId: leadId }, dedupeKey: `payout:eligible:${ent.id}` });
       created.push(ent.id);
     }
@@ -98,9 +97,8 @@ export class PayoutEligibilityService {
     if (referrer?.role !== 'ADVISOR') return null;
     const [parent, owner] = await Promise.all([this.hierarchy.currentParentId(referrer.id), this.prisma.client.user.findUnique({ where: { id: lead.advisorUserId }, select: { fullName: true } })]);
     const ent = await this.prisma.client.payoutEntitlement.create({
-      data: { kind: 'REFERRAL', leadId: lead.id, advisorUserId: referrer.id, reportingParentSnapshot: parent ?? (await this.hierarchy.adminUserId()), bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${lead.id}:referral`, evidenceBatchId: batchId, evidenceMisRowId: misRowId, triggerFieldValue: value, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE' },
+      data: { kind: 'REFERRAL', leadId: lead.id, advisorUserId: referrer.id, reportingParentSnapshot: parent ?? (await this.hierarchy.adminUserId()), bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${lead.id}:referral`, evidenceBatchId: batchId, evidenceMisRowId: misRowId, triggerFieldValue: value, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId, reason: `Referral share: card activated on a lead of ${owner?.fullName ?? 'a team Advisor'} (cardActivationStatus = "${value}")` } } },
     });
-    await this.prisma.client.payoutEntitlementEvent.create({ data: { entitlementId: ent.id, fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId, reason: `Referral share: card activated on a lead of ${owner?.fullName ?? 'a team Advisor'} (cardActivationStatus = "${value}")` } });
     await this.notifications.notify({ recipientUserId: referrer.id, kind: 'PAYOUT_ELIGIBLE', title: 'Team card activated — request your share', body: `${lead.publicRef} (${owner?.fullName ?? 'your team'}): the bank reports the card as activated. Your share can be requested now.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `payout:eligible:${ent.id}` });
     return ent.id;
   }

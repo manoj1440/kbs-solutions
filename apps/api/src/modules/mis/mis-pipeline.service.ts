@@ -171,6 +171,7 @@ export class MisPipelineService {
       const linkages = await this.linkageMap(row.batch.bankId);
       const res = matchRow(((other.referenceValues as unknown as RefValue[]) ?? []), linkages);
       await this.prisma.client.misRow.update({ where: { id: other.id }, data: { matchState: res.state, matchedLeadId: res.leadId, matchExplanation: res.explanation } });
+      if (row.batch.stage === 'APPLIED' && res.state === 'MATCHED') await this.apply(actor, row.batch.id, { onlyRowIds: [other.id] });
     } else {
       const lead = await this.prisma.client.lead.findUnique({ where: { id: body.leadId } });
       if (!lead || lead.bankId !== row.batch.bankId) throw new AppError('VALIDATION_FAILED', 'Lead must belong to the same bank as the batch.');
@@ -211,13 +212,9 @@ export class MisPipelineService {
     const matchedRows = await this.prisma.client.misRow.findMany({ where: { batchId, matchState: 'MATCHED', appliedAt: null, ...(opts.onlyRowIds ? { id: { in: opts.onlyRowIds } } : {}) }, orderBy: { sourceRowNumber: 'asc' } });
     const rows = matchedRows.filter((r) => r.matchedLeadId);
     const interestRows = matchedRows.filter((r) => !r.matchedLeadId && r.matchedCallingInterestId);
-    const changedLeads = new Map<string, string[]>();
-    const firstMatches = new Set<string>();
-    const reviewEntitlements = new Set<string>();
     let updatedChanged = 0;
     let updatedNoChange = 0;
     let staleSkipped = 0;
-    const staleLeads = new Set<string>();
     const batchDay = reportDayOf(batch);
     /** Non-null when `last` (the batch that set the status on file) reports a later day than this batch. */
     const staleNote = (last: { id: string; publicRef: string; reportDate: Date | null; uploadedAt: Date } | null | undefined): string | null => {
@@ -226,21 +223,24 @@ export class MisPipelineService {
       return batchDay < onFile ? `STALE_REPORT: this report is for ${batchDay}; the status on file comes from ${last.publicRef} (${onFile}). Bank values were not changed.` : null;
     };
 
+    let done = 0;
     await withMisApplyContext(batchId, async () => {
       for (const row of rows) {
         const leadId = row.matchedLeadId as string;
         const mapped = (row.mapped as Record<string, string>) ?? {};
         const dates = (row.mappedDates as Record<string, { text: string; iso: string | null }>) ?? {};
-        const changed: string[] = [];
         let stale = false;
         await this.prisma.client.$transaction(async (tx) => {
+          // claim the row: of two applies running at once only one processes it
+          const claimed = await tx.misRow.updateMany({ where: { id: row.id, appliedAt: null }, data: { appliedAt: new Date() } });
+          if (!claimed.count) return;
           // F-903: the database trigger accepts bank-status writes only when this transaction declares the MIS apply
           await tx.$executeRawUnsafe(MIS_APPLY_SET_LOCAL);
           const snap = await tx.bankStatusSnapshot.findUnique({ where: { leadId }, include: { lastMatchedBatch: { select: { id: true, publicRef: true, reportDate: true, uploadedAt: true } } } });
           const note = staleNote(snap?.lastMatchedBatch);
           if (note) {
             // older report than the status on file: no snapshot / history write at all, only the row's own outcome
-            await tx.misRow.update({ where: { id: row.id }, data: { appliedAt: new Date(), staleReport: true, applyNote: note } });
+            await tx.misRow.update({ where: { id: row.id }, data: { staleReport: true, applyNote: note } });
             stale = true;
             return;
           }
@@ -256,7 +256,6 @@ export class MisPipelineService {
               history.push({ field: f, oldValue: old ?? null, newValue: null, changeKind: 'REPORTED_BLANK', reportedEventDate: reportedDate });
               if (batch.profile.blankOverwrites && old) {
                 textUpdates[f] = null;
-                changed.push(f);
               }
               continue;
             }
@@ -264,11 +263,9 @@ export class MisPipelineService {
             if (old === undefined || old === null) {
               history.push({ field: f, oldValue: null, newValue: v, changeKind: 'SET', reportedEventDate: reportedDate });
               textUpdates[f] = v;
-              changed.push(f);
             } else if (old !== v) {
               history.push({ field: f, oldValue: old, newValue: v, changeKind: 'CHANGED', reportedEventDate: reportedDate });
               textUpdates[f] = v;
-              changed.push(f);
             } else history.push({ field: f, oldValue: old, newValue: v, changeKind: 'CONFIRMED_SAME', reportedEventDate: reportedDate });
           }
           const dateCol: Record<string, string> = { creationDateTime: 'bankCreationDateTime', creationDate: 'bankCreationDate', finalDecisionDate: 'finalDecisionDate', vkycConsentDate: 'vkycConsentDate', vkycExpiryDate: 'vkycExpiryDate' };
@@ -279,29 +276,14 @@ export class MisPipelineService {
           }
           const data = { ...textUpdates, ...dateUpdates, rawLatest: row.raw as object, lastMatchedBatchId: batchId, lastMatchedAt: batch.uploadedAt };
           if (snap) await tx.bankStatusSnapshot.update({ where: { leadId }, data });
-          else {
-            await tx.bankStatusSnapshot.create({ data: { leadId, bankId: batch.bankId, firstMatchedAt: batch.uploadedAt, ...data } });
-            firstMatches.add(leadId);
-          }
+          else await tx.bankStatusSnapshot.create({ data: { leadId, bankId: batch.bankId, firstMatchedAt: batch.uploadedAt, ...data } });
           // one insert, not one per field: ~35 round trips to a database in another region outlast the transaction
           await tx.bankStatusHistory.createMany({ data: history.map((h) => ({ leadId, batchId, misRowId: row.id, ...h, importedAt: batch.uploadedAt, uploaderUserId: batch.uploaderUserId })), skipDuplicates: true });
           // verify the linkage that matched (F-407 §3)
           await tx.bankApplicationLinkage.updateMany({ where: { leadId, bankId: batch.bankId, supersededAt: null, verificationStatus: 'UNVERIFIED' }, data: { verificationStatus: 'VERIFIED_BY_MIS_MATCH' } });
-          await tx.misRow.update({ where: { id: row.id }, data: { appliedAt: new Date() } });
-          if (changed.length) {
-            changedLeads.set(leadId, changed);
-            if (snap && changed.some((f) => PAYOUT_TRIGGER_FIELDS.has(f))) {
-              const ents = await tx.payoutEntitlement.findMany({ where: { leadId }, select: { id: true } });
-              ents.forEach((e) => reviewEntitlements.add(e.id));
-            }
-          }
         }, { timeout: 30_000, maxWait: 10_000 });
-        if (stale) {
-          staleSkipped++;
-          staleLeads.add(leadId);
-        } else if (changed.length) updatedChanged++;
-        else updatedNoChange++;
-        await opts.onProgress?.('apply', updatedChanged + updatedNoChange + staleSkipped, rows.length);
+        if (stale) staleSkipped++;
+        await opts.onProgress?.('apply', ++done, rows.length);
       }
 
       for (const row of interestRows) {
@@ -309,7 +291,7 @@ export class MisPipelineService {
         if (outcome === 'stale') staleSkipped++;
         else if (outcome === 'changed') updatedChanged++;
         else updatedNoChange++;
-        await opts.onProgress?.('apply', updatedChanged + updatedNoChange + staleSkipped, matchedRows.length);
+        await opts.onProgress?.('apply', ++done, matchedRows.length);
       }
 
       // FULL_SNAPSHOT: leads matched by an earlier batch of this bank but absent now → ABSENT_FROM_BATCH (values untouched)
@@ -328,13 +310,37 @@ export class MisPipelineService {
       }
     });
 
-    // F-602: evaluate every applied lead against the bank's payout rules (idempotent by eventKey; corrections → UNDER_REVIEW)
+    // Everything below works from what is stored, not from what this run applied: an apply that stopped after a row was
+    // saved resumes here, so its payout and messages are not lost. A lead whose status now comes from a newer batch
+    // (including every stale row, MIS-ORDER) is that batch's to evaluate.
+    const appliedRows = await this.prisma.client.misRow.findMany({ where: { batchId, matchState: 'MATCHED', appliedAt: { not: null }, staleReport: false, matchedLeadId: { not: null }, ...(opts.onlyRowIds ? { id: { in: opts.onlyRowIds } } : {}) }, orderBy: { sourceRowNumber: 'asc' }, select: { matchedLeadId: true } });
+    const snapshots = new Map((await this.prisma.client.bankStatusSnapshot.findMany({ where: { lastMatchedBatchId: batchId }, select: { leadId: true, firstMatchedAt: true } })).map((x) => [x.leadId, x.firstMatchedAt]));
+    const leadIds = [...new Set(appliedRows.map((x) => x.matchedLeadId as string))].filter((l) => snapshots.has(l));
+
+    // F-602: evaluate every applied lead against the bank's payout rules (idempotent by eventKey; corrections → UNDER_REVIEW).
+    // One lead that fails does not hold back the others; the apply still ends FAILED, so it is run again.
     let evaluated = 0;
-    for (const row of rows) {
-      // MIS-ORDER: a stale report creates / reviews no entitlement
-      if (!staleLeads.has(row.matchedLeadId as string)) await this.eligibility.evaluateLead(row.matchedLeadId as string, batchId);
-      await opts.onProgress?.('payouts', ++evaluated, rows.length);
+    const failures: unknown[] = [];
+    for (const leadId of leadIds) {
+      try {
+        await this.eligibility.evaluateLead(leadId, batchId);
+      } catch (e) {
+        failures.push(e);
+        this.log.error({ batchId, leadId, err: (e as Error).message }, 'payout evaluation failed');
+      }
+      await opts.onProgress?.('payouts', ++evaluated, leadIds.length);
     }
+    if (failures.length) throw failures[0];
+
+    const changedLeads = new Map<string, string[]>();
+    const inScope = new Set(leadIds);
+    const changes = await this.prisma.client.bankStatusHistory.findMany({ where: { batchId, OR: [{ changeKind: { in: ['SET', 'CHANGED'] } }, ...(batch.profile.blankOverwrites ? [{ changeKind: 'REPORTED_BLANK' as const, oldValue: { not: null } }] : [])] }, orderBy: { id: 'asc' }, select: { leadId: true, field: true } });
+    for (const c of changes) if (inScope.has(c.leadId)) changedLeads.set(c.leadId, [...(changedLeads.get(c.leadId) ?? []), c.field]);
+    const isFirstMatch = (leadId: string) => snapshots.get(leadId)?.getTime() === batch.uploadedAt.getTime();
+    const toReview = new Set([...changedLeads].filter(([l, f]) => !isFirstMatch(l) && f.some((x) => PAYOUT_TRIGGER_FIELDS.has(x))).map(([l]) => l));
+    const reviewEntitlements = toReview.size ? (await this.prisma.client.payoutEntitlement.findMany({ where: { lead: { statusSnapshot: { lastMatchedBatchId: batchId } } }, select: { id: true, leadId: true } })).filter((e) => toReview.has(e.leadId)).map((e) => e.id) : [];
+    updatedChanged += changedLeads.size;
+    updatedNoChange += appliedRows.length - changedLeads.size;
 
     // post-apply: outbox events only when something actually changed (MIS-08)
     if (changedLeads.size) {
@@ -346,12 +352,12 @@ export class MisPipelineService {
         const snapValues = (lead.statusSnapshot ?? {}) as unknown as Record<string, string | null>;
         const fields = changedFields.filter((f) => f in MIS_NOTIFY_FIELD_LABEL);
         const changes = (fields.length ? fields : changedFields.filter((f) => (MIS_STATUS_FIELDS as readonly string[]).includes(f))).map((f) => ({ field: f, value: snapValues[f] ?? null }));
-        const firstMatch = firstMatches.has(leadId);
+        const firstMatch = isFirstMatch(leadId);
         const body = misChangeBody({ kbsRef: lead.publicRef, batchRef: batch.publicRef, batchDate, changes, firstMatch });
         const who = await this.notifications.leadAudience(leadId);
         await this.notifications.notifyMany([who.advisorUserId, who.managerUserId, who.adminUserId], { kind: firstMatch ? 'MIS_MATCHED' : 'MIS_CHANGED', title: firstMatch ? 'Matched in bank MIS' : 'Bank MIS updated', body, deepLink: { entityType: 'Lead', entityId: leadId }, sourceRef: { batchId, fields: changes.map((c) => c.field) }, dedupeKey: `mis.lead.changed:${leadId}:${batchId}` });
       }
-      if (reviewEntitlements.size) await this.prisma.client.outboxEvent.createMany({ data: [...reviewEntitlements].map((entitlementId) => ({ type: 'payouts.review', payload: { entitlementId, batchId, jobId: `payouts.review:${batchId}:${entitlementId}` } })) });
+      if (reviewEntitlements.length) await this.prisma.client.outboxEvent.createMany({ data: reviewEntitlements.map((entitlementId) => ({ type: 'payouts.review', payload: { entitlementId, batchId, jobId: `payouts.review:${batchId}:${entitlementId}` } })) });
     }
     if (!opts.onlyRowIds) {
       const counts = Object.fromEntries((await this.prisma.client.misRow.groupBy({ by: ['matchState'], where: { batchId }, _count: { _all: true } })).map((g) => [g.matchState, g._count._all]));
@@ -383,12 +389,14 @@ export class MisPipelineService {
     const dates = (row.mappedDates as Record<string, { iso: string | null }>) ?? {};
     const FIELDS = ['applicationNo', 'currentStage', 'finalDecision', 'cardActivationStatus'] as const;
     const changed = await this.prisma.client.$transaction(async (tx) => {
+      const claimed = await tx.misRow.updateMany({ where: { id: row.id, appliedAt: null }, data: { appliedAt: new Date() } });
+      if (!claimed.count) return [];
       await tx.$executeRawUnsafe(MIS_APPLY_SET_LOCAL);
       const snap = await tx.callingBankStatus.findUnique({ where: { callingInterestId: interestId } });
       const last = snap && snap.lastMatchedBatchId !== batch.id ? await tx.misImportBatch.findUnique({ where: { id: snap.lastMatchedBatchId }, select: { id: true, publicRef: true, reportDate: true, uploadedAt: true } }) : null;
       const note = staleNote(last);
       if (note) {
-        await tx.misRow.update({ where: { id: row.id }, data: { appliedAt: new Date(), staleReport: true, applyNote: note } });
+        await tx.misRow.update({ where: { id: row.id }, data: { staleReport: true, applyNote: note } });
         return null;
       }
       const data: Record<string, string | Date> = {};
@@ -403,7 +411,6 @@ export class MisPipelineService {
       if (snap) await tx.callingBankStatus.update({ where: { id: snap.id }, data: { ...data, ...meta } });
       else await tx.callingBankStatus.create({ data: { callingInterestId: interestId, bankId: batch.bankId, firstMatchedAt: batch.uploadedAt, ...data, ...meta } });
       await tx.callingInterest.update({ where: { id: interestId }, data: { bankReferenceVerified: true } });
-      await tx.misRow.update({ where: { id: row.id }, data: { appliedAt: new Date() } });
       return Object.keys(data).filter((k) => k !== 'finalDecisionDate');
     });
     if (!changed) return 'stale';

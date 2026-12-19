@@ -80,6 +80,52 @@ describe('F-508 MIS preview/apply as background jobs (ADR-013, REQ-24 §24.1)', 
     expect((await prisma.misImportBatch.findUniqueOrThrow({ where: { id } })).stage).toBe('APPLIED');
   });
 
+  it('a payout step that fails for one lead still runs for the others, and applying again creates the missing payout once', async () => {
+    const ids = [await lead('PAY-001', '+919555750811'), await lead('PAY-002', '+919555750812')];
+    const id = await batch(['PAY-001', 'PAY-002'].map((n) => ({ 'Application No': n, CURRENT_STAGE: 'Decisioned Cases', FINAL_DECISION: 'Approved', 'Card Activation Staus': 'Active', CUSTOMER_NAME: n })), 'payout-fail.xlsx');
+    const entitled = async () => (await prisma.payoutEntitlement.findMany({ where: { leadId: { in: ids } }, orderBy: { leadId: 'asc' } })).map((e) => e.leadId);
+    const spy = jest.spyOn(app.get(PayoutEligibilityService), 'evaluateLead').mockRejectedValueOnce(new Error('connection lost'));
+    await api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem()).expect(500);
+    spy.mockRestore();
+    expect(await entitled()).toEqual([ids[1]]);
+
+    const again = await api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem()).expect(201);
+    expect(again.body.data).toMatchObject({ updatedChanged: 2, updatedNoChange: 0 });
+    expect(await entitled()).toEqual([...ids].sort());
+    for (const l of ids) {
+      const about = { recipientUserId: advisorId, deepLink: { path: ['entityId'], equals: l } };
+      expect(await prisma.notification.count({ where: { ...about, kind: 'PAYOUT_ELIGIBLE' } })).toBe(1);
+      expect(await prisma.notification.count({ where: { ...about, kind: 'MIS_MATCHED' } })).toBe(1);
+    }
+    expect(await prisma.outboxEvent.count({ where: { type: 'mis.lead.changed', payload: { path: ['batchId'], equals: id } } })).toBe(2);
+  });
+
+  it('two applies of the same batch at once create each payout and history row once', async () => {
+    const l = await lead('PAY-003', '+919555750813');
+    const id = await batch([{ 'Application No': 'PAY-003', CURRENT_STAGE: 'Decisioned Cases', 'Card Activation Staus': 'Active', CUSTOMER_NAME: 'C' }], 'twice.xlsx');
+    await Promise.all([1, 2].map(() => api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem())));
+    expect((await prisma.misImportBatch.findUniqueOrThrow({ where: { id } })).stage).toBe('APPLIED');
+    expect(await prisma.payoutEntitlement.count({ where: { leadId: l } })).toBe(1);
+    expect(await prisma.bankStatusHistory.count({ where: { leadId: l, batchId: id, changeKind: 'CONFIRMED_SAME' } })).toBe(0);
+  });
+
+  it('preferring a duplicate row after the batch was applied applies that row', async () => {
+    const l = await lead('PAY-004', '+919555750814');
+    const id = await batch(
+      [
+        { 'Application No': 'PAY-004', CURRENT_STAGE: 'Decisioned Cases', FINAL_DECISION: 'Approved', 'Card Activation Staus': 'Active', CUSTOMER_NAME: 'D' },
+        { 'Application No': 'PAY-004', CURRENT_STAGE: 'Document Curing', CUSTOMER_NAME: 'D' },
+      ],
+      'prefer.xlsx',
+    );
+    await api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem()).expect(201);
+    expect(await prisma.bankStatusSnapshot.count({ where: { leadId: l } })).toBe(0);
+    const [keep, drop] = await prisma.misRow.findMany({ where: { batchId: id }, orderBy: { sourceRowNumber: 'asc' } });
+    await api().post(`/api/v1/mis/rows/${drop!.id}/resolve`).set(auth(admin)).set('idempotency-key', idem()).send({ action: 'PREFER_ROW', rowId: keep!.id, reason: 'bank confirmed' }).expect(201);
+    expect((await prisma.bankStatusSnapshot.findUniqueOrThrow({ where: { leadId: l } })).cardActivationStatus).toBe('Active');
+    expect(await prisma.payoutEntitlement.count({ where: { leadId: l } })).toBe(1);
+  });
+
   it('F-508: above the threshold preview runs as a job: queued response, progress, PREVIEWED with the same report', async () => {
     await setThreshold(1);
     const id = await batch(rows, 'large.xlsx');
