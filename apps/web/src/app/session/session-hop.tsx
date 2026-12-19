@@ -31,6 +31,10 @@ export function SessionHop() {
           window.location.replace(next);
           return;
         }
+        if (![400, 401, 403].includes(res.status)) {
+          setSlow(true); // the server is busy or restarting: the session has not ended
+          return;
+        }
         const body = (await res.json().catch(() => ({}))) as { error?: { code?: string } };
         window.location.replace(loginUrlFor(body.error?.code ?? null, next));
       } catch {

@@ -52,8 +52,9 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setUnreachable(false);
       setStatus('signed-in');
     } catch (e) {
-      // only a refused session (401 after the refresh attempt) signs out
-      if (e instanceof ApiClientError && e.status === 401) {
+      // only a refused session signs out: the refresh then cleared the tokens. A 401 with the refresh token still there
+      // means the refresh could not be completed (offline, server restarting), so it is tried again later.
+      if (e instanceof ApiClientError && e.status === 401 && !(await tokenStore.getRefresh())) {
         await tokenStore.clear();
         setMe(null);
         setUnreachable(false);

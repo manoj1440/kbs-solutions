@@ -69,6 +69,14 @@ describe('F-802 refresh-token rotation across app restarts', () => {
     expect(w.disk.size).toBe(0);
   });
 
+  it.each([429, 500, 502, 503])('a busy or restarting server (%i) during refresh keeps the tokens', async (status) => {
+    const disk = new Map<string, string>([['kbs.access', 'a'], ['kbs.refresh', 'r']]);
+    const store = createTokenStore({ getItemAsync: async (k) => disk.get(k) ?? null, setItemAsync: async (k, v) => void disk.set(k, v), deleteItemAsync: async (k) => void disk.delete(k) });
+    const refreshOnce = createRefresher({ store, apiUrl: 'http://api', fetch: async () => ({ ok: false, status, json: async () => ({}) }) });
+    expect(await refreshOnce()).toBe(false);
+    expect(await store.getRefresh()).toBe('r');
+  });
+
   it('no network during refresh keeps the tokens (offline is not a sign-out)', async () => {
     const disk = new Map<string, string>([['kbs.access', 'a'], ['kbs.refresh', 'r']]);
     const store = createTokenStore({ getItemAsync: async (k) => disk.get(k) ?? null, setItemAsync: async (k, v) => void disk.set(k, v), deleteItemAsync: async (k) => void disk.delete(k) });

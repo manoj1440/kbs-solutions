@@ -2,6 +2,7 @@
  * F-802: token persistence + single-flight refresh, independent of Expo so it can be unit-tested. `api.ts` wires it to
  * `expo-secure-store` and `fetch`. Tokens live only in secure storage, so a refreshed (rotated) pair survives an app
  * restart; a refused refresh (expired, revoked, or a reused token — the server revokes the family) clears storage.
+ * A server that is busy or restarting (429, 5xx) has not refused anything, so the tokens stay.
  */
 export interface KeyValueStore {
   getItemAsync(key: string): Promise<string | null>;
@@ -30,6 +31,9 @@ export type TokenStore = ReturnType<typeof createTokenStore>;
 
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status?: number; json(): Promise<unknown> }>;
 
+/** Answers that mean this session is over; anything else is a problem on the way and worth another try. */
+const REFUSED = new Set([400, 401, 403]);
+
 /** Returns `refreshOnce()`: concurrent 401s share one refresh call; resolves true when the caller should retry. */
 export function createRefresher(opts: { store: TokenStore; apiUrl: string; fetch: FetchLike }) {
   let inflight: Promise<boolean> | null = null;
@@ -45,7 +49,7 @@ export function createRefresher(opts: { store: TokenStore; apiUrl: string; fetch
           return false; // offline: keep the tokens, the caller shows its error / offline banner
         }
         if (!res.ok) {
-          await opts.store.clear();
+          if (res.status !== undefined && REFUSED.has(res.status)) await opts.store.clear();
           return false;
         }
         const body = (await res.json()) as { data: { accessToken: string; refreshToken: string } };
