@@ -48,7 +48,7 @@ export class PayoutRequestsService {
   ) {}
 
   // ── ledger (REQ-17 §17.2, §17.8 vocabulary) ──
-  static position(entState: string, req: { state: string; approvals: { approverRole: string; decision: string }[] } | null): LedgerPosition {
+  static position(entState: string, req: { state: string; advisorUserId: string; managerApproverUserId: string; approvals: { approverRole: string; decision: string }[] } | null): LedgerPosition {
     switch (entState) {
       case 'PENDING_HOLD':
         return 'Pending hold';
@@ -62,11 +62,11 @@ export class PayoutRequestsService {
         return 'Paid';
       case 'RESERVED': {
         if (!req) return 'Request submitted';
-        if (req.state === 'APPROVED') return 'Both approved / Accounts payment pending';
+        if (req.state === 'APPROVED') return noManagerStep(req) ? 'Approved / Accounts payment pending' : 'Both approved / Accounts payment pending';
         if (req.state === 'PAYMENT_RECORDED_PENDING_PROOF') return 'Payment recorded / proof pending';
         if (req.state === 'ON_HOLD') return 'On hold';
         const has = (r: string) => req.approvals.some((a) => a.approverRole === r && a.decision === 'APPROVED');
-        if (!has('MANAGER')) return 'Manager approval pending';
+        if (!noManagerStep(req) && !has('MANAGER')) return 'Manager approval pending';
         if (!has('ADMIN')) return 'Admin approval pending';
         return 'Request submitted';
       }
@@ -90,7 +90,7 @@ export class PayoutRequestsService {
         card: { select: { name: true } },
         rule: { select: { name: true, triggerField: true } },
         evidenceBatch: { select: { publicRef: true, uploadedAt: true } },
-        requestItems: { where: { active: true }, take: 1, include: { request: { select: { id: true, publicRef: true, state: true, submittedAt: true, approvals: { select: { approverRole: true, decision: true } } } } } },
+        requestItems: { where: { active: true }, take: 1, include: { request: { select: { id: true, publicRef: true, state: true, submittedAt: true, advisorUserId: true, managerApproverUserId: true, approvals: { select: { approverRole: true, decision: true } } } } } },
       },
     });
     const all = ents.map((e) => {

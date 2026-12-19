@@ -106,8 +106,8 @@ export const PayoutRequestListQuery = z.object({
 });
 export type PayoutRequestListQuery = z.infer<typeof PayoutRequestListQuery>;
 
-/** Ledger "position" vocabulary (REQ-17 §17.8) — derived from entitlement + request state, never from bank status. */
-export const LEDGER_POSITIONS = ['Pending hold', 'Available for claim', 'Request submitted', 'Manager approval pending', 'Admin approval pending', 'Both approved / Accounts payment pending', 'Payment recorded / proof pending', 'Paid', 'Under review', 'On hold', 'Void'] as const;
+/** Ledger "position" vocabulary (REQ-17 §17.8) — derived from entitlement + request state, never from bank status. 'Approved / …' is a Manager's own request, which only the Admin approves (F-823). */
+export const LEDGER_POSITIONS = ['Pending hold', 'Available for claim', 'Request submitted', 'Manager approval pending', 'Admin approval pending', 'Both approved / Accounts payment pending', 'Approved / Accounts payment pending', 'Payment recorded / proof pending', 'Paid', 'Under review', 'On hold', 'Void'] as const;
 export type LedgerPosition = (typeof LEDGER_POSITIONS)[number];
 
 // ── F-605 Accounts external payment (REQ-17 §17.6–§17.7, REQ-18) ──

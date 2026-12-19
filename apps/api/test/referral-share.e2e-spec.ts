@@ -157,8 +157,12 @@ describe('F-824 referral share paid through KBS', () => {
       const codes = (await api().get('/api/v1/agent-codes').set(auth(managerToken)).expect(200)).body.data as Array<{ ownerUserId: string; status: string }>;
       expect(codes.every((c) => c.ownerUserId === managerId)).toBe(true);
       expect(r).toMatchObject({ managerStepRequired: false, items: [{ kind: 'REFERRAL', sourceAdvisor: { id: who.up.id } }] });
+      // the status names only the step that exists: the Admin's
+      const position = async () => ((await api().get('/api/v1/payouts/me/ledger').set(auth(managerToken)).expect(200)).body.data.rows as Array<{ position: string }>)[0]?.position;
+      expect(await position()).toBe('Admin approval pending');
       await post(`/payouts/requests/${r.id}/approvals`, managerToken, { decision: 'APPROVED' }).expect(403);
       expect((await post(`/payouts/requests/${r.id}/approvals`, adminToken, { decision: 'APPROVED', amountInr: 250 }).expect(201)).body.data).toMatchObject({ state: 'APPROVED', totalAmountInr: 250 });
+      expect(await position()).toBe('Approved / Accounts payment pending');
 
       const up = (await loginAs(app, prisma, '9555824001')).accessToken;
       await api().get(`/api/v1/payouts/requests/${r.id}`).set(auth(up)).expect(404);

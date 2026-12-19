@@ -176,7 +176,7 @@ export async function PayoutRequestDetail({
               </Callout>
             ) : r.state === 'APPROVED' ? (
               <Callout tone="info" icon={Clock}>
-                Both approved — awaiting Accounts payment.
+                {r.managerStepRequired === false ? 'Approved' : 'Both approved'} — awaiting Accounts payment.
               </Callout>
             ) : null}
           </div>
@@ -383,7 +383,7 @@ function PaymentTrace({ r }: { r: PayoutRequestDto }) {
         r.state === 'PAID'
           ? `Paid ${r.paidAt ? formatDateTime(r.paidAt) : ''} — every card event in this request is Paid for this event.`
           : r.state === 'APPROVED'
-            ? 'Both approved — awaiting Accounts payment.'
+            ? `${r.managerStepRequired === false ? 'Approved' : 'Both approved'} — awaiting Accounts payment.`
             : 'Recorded transfers made outside KBS. Earlier entries are kept when corrected.'
       }
     >

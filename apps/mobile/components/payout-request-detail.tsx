@@ -231,7 +231,11 @@ function PayoutRequestView({ id }: { id: string }) {
       </Appear>
       {r.state === 'PENDING_APPROVALS' ? (
         <Appear index={1}>
-          <Callout kind="neutral">Paid only after both approvals</Callout>
+          <Callout kind="neutral">
+            {r.managerStepRequired === false
+              ? 'Paid only after the Admin approves'
+              : 'Paid only after both approvals'}
+          </Callout>
         </Appear>
       ) : null}
       <ErrorText>{error}</ErrorText>
@@ -267,7 +271,8 @@ function PayoutRequestView({ id }: { id: string }) {
             <View className="mt-1 flex-row items-center gap-2 rounded-lg bg-raised px-3 py-2.5">
               <Icon name="hourglass-outline" size={16} color={colors.subtle} />
               <RNText className="flex-1 font-normal text-sm text-[#525252]">
-                Both approved — awaiting Accounts payment
+                {r.managerStepRequired === false ? 'Approved' : 'Both approved'} — awaiting Accounts
+                payment
               </RNText>
             </View>
           ) : null}
