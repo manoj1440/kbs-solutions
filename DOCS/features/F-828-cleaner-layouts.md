@@ -1,6 +1,6 @@
 # F-828 Cleaner layouts, cards, tables and rows for every role
 
-Status: IN REVIEW (2026-12-19, session 35). Owner request: "improve the UI, layouts, cards, tables and rows so it will look clean and
+Status: IN REVIEW (2026-12-19, session 35; live on `e3d5160`). Owner request: "improve the UI, layouts, cards, tables and rows so it will look clean and
 intuitive … first think how it can be improved across all roles and then implement it".
 
 Every web page (1440 and 390 px) and every app screen was photographed for each role before and after. Colours, fonts, wording of bank values, routes, permissions and API calls did not change.

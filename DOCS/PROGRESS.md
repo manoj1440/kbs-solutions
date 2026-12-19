@@ -8,6 +8,8 @@
   - **Where:** almost all of it is in shared pieces (`globals.css`, `components/ui/kit.tsx`, `components/data-table`, `components/status`; in the app `components/ui`, `status`, `team`), so new pages get it without extra work.
   - **Also fixed:** Manager "Team calling" hid the Team activity table on desktop.
   - **Tests:** web e2e 116 passed, 2 skipped; unit tests, types and lint pass.
+  - **Live on `e3d5160` (API, web, app update for 0.3.0), CI green:** Admin leads, entitlement ledger and Team calling show the new layout. On the Android app, signed in as a Manager, the Team, Advisors, Advisor and Earnings screens have aligned columns and no cut-off text.
+  - **Not seen live:** those app screens block screenshots on purpose, so they were checked by element positions, not by eye. The Telecaller and Advisor accounts were checked only in the local photos (nobody signed in).
 
 - **Session 34 (F-827, owner request): skeletons while filtered results load, on every web page and app list.** Design and how to mark new figures: `DOCS/features/F-827-filter-skeletons.md`.
   - **Web:** one hook in `WorkspaceShell` covers every Admin, Manager and Accounts page; the filters stay and the old rows and figures become placeholders of the same size until the new results arrive.
