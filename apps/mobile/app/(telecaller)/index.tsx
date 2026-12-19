@@ -7,7 +7,7 @@ import {
   type QueueTab,
 } from '@kbs/shared';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, RefreshControl, Text as RNText, View } from 'react-native';
 
 import { humanize } from '@/components/team';
@@ -36,6 +36,7 @@ import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { colors } from '@/lib/theme';
 
+const PAGE_SIZE = 100;
 type Counts = { active: number; followups: number; dueNow: number; hidden: number };
 const TABS: { key: QueueTab; label: string }[] = [
   { key: 'active', label: 'Queue' },
@@ -164,28 +165,50 @@ export default function TelecallerHome() {
   const [now, setNow] = useState(0);
   const [loadedTab, setLoadedTab] = useState<QueueTab | null>(null);
 
+  // Pages shown so far. Every load fetches all of them again: customers leave the list as they are worked, so asking only
+  // for the next page would skip some.
+  const pages = useRef(1);
+  const total = useRef(0);
+  const latest = useRef(0);
+
   const load = useCallback(async () => {
+    const request = ++latest.current;
     setLoading(true);
     setError(null);
     try {
-      const q = new URLSearchParams({ tab, pageSize: '100' });
+      const q = new URLSearchParams({ tab, pageSize: String(PAGE_SIZE) });
       if (search.trim()) q.set('search', search.trim());
-      const r = await api.get<CallingQueueRow[]>(`/calling/queue?${q.toString()}`);
-      setRows(r.data);
-      const meta = r.meta as { counts?: Counts };
-      if (meta.counts) setCounts(meta.counts);
+      const results = await Promise.all(
+        Array.from({ length: pages.current }, (_, i) =>
+          api.get<CallingQueueRow[]>(`/calling/queue?${q.toString()}&page=${i + 1}`),
+        ),
+      );
+      if (request !== latest.current) return; // a newer load (other tab or search) is on its way
+      setRows([...new Map(results.flatMap((r) => r.data).map((row) => [row.id, row])).values()]);
+      const meta = results[0]?.meta as { counts?: Counts; total?: number } | undefined;
+      total.current = meta?.total ?? 0;
+      if (meta?.counts) setCounts(meta.counts);
       setNow(Date.now());
     } catch (e) {
+      if (request !== latest.current) return;
       setError(
         e instanceof ApiClientError
           ? e.message
           : 'Could not load your queue. Check your connection and pull to refresh.',
       );
     } finally {
-      setLoading(false);
-      setLoadedTab(tab);
+      if (request === latest.current) {
+        setLoading(false);
+        setLoadedTab(tab);
+      }
     }
   }, [tab, search]);
+
+  const loadMore = () => {
+    if (loading || pages.current * PAGE_SIZE >= total.current) return;
+    pages.current += 1;
+    void load();
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -204,6 +227,8 @@ export default function TelecallerHome() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerClassName="gap-3 pb-10"
+        onEndReached={loadMore}
+        onEndReachedThreshold={1}
         refreshControl={
           <RefreshControl
             refreshing={loading && ready}
@@ -251,7 +276,10 @@ export default function TelecallerHome() {
                   {counts?.dueNow ? (
                     <PressableScale
                       accessibilityLabel="Show follow-ups"
-                      onPress={() => setTab('followups')}
+                      onPress={() => {
+                        pages.current = 1;
+                        setTab('followups');
+                      }}
                       className="mb-1 h-12 flex-row items-center gap-2 rounded-lg bg-gold px-5"
                     >
                       <Icon name="call" size={18} color="#fff" />
@@ -286,13 +314,19 @@ export default function TelecallerHome() {
                     : undefined,
                 }))}
                 value={tab}
-                onChange={setTab}
+                onChange={(t) => {
+                  pages.current = 1;
+                  setTab(t);
+                }}
               />
               <Input
                 icon="search"
                 placeholder="Search name, pincode or city"
                 value={search}
-                onChangeText={setSearch}
+                onChangeText={(t) => {
+                  pages.current = 1;
+                  setSearch(t);
+                }}
                 onSubmitEditing={() => void load()}
                 returnKeyType="search"
               />

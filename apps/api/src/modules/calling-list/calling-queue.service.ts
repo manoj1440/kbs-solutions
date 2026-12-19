@@ -66,7 +66,7 @@ export class CallingQueueService {
     const [rows, total] = await Promise.all([
       this.prisma.client.callingRecord.findMany({
         where,
-        orderBy,
+        orderBy: [...orderBy, { id: 'asc' }], // ties in a fixed order, or a row could be skipped between two pages
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
         include: {

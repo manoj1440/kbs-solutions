@@ -8,7 +8,7 @@ import {
   OUTCOME_LABELS,
   recordingChip,
 } from '@kbs/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Switch, Text as RNText, View } from 'react-native';
 
 import {
@@ -138,6 +138,8 @@ export function CallDesk({
           )
         : null;
 
+  // the same answers keep the same key, so saving again after a lost reply does not record the outcome twice
+  const pendingSave = useRef({ form: '', key: '' });
   const submit = async () => {
     if (!outcome) return;
     setSaving(true);
@@ -152,10 +154,14 @@ export function CallDesk({
         callAttemptId: call?.id,
       };
       if (outcome === 'FOLLOW_UP') body.followUpAt = new Date(followUpAt).toISOString();
+      const form = JSON.stringify([recordId, body]);
+      if (pendingSave.current.form !== form) pendingSave.current = { form, key: newIdempotencyKey() };
       const r = await api.post<{ hidden: boolean; interactionStatus: string }>(
         `/calling/records/${recordId}/outcomes`,
         body,
+        pendingSave.current.key,
       );
+      pendingSave.current = { form: '', key: '' };
       setSaved(
         r.data.hidden
           ? 'Outcome saved — this customer moved to History.'
