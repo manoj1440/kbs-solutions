@@ -10,8 +10,9 @@ this repository (it is public) — only the place that holds them. Setup steps: 
 | API (Render) | https://kbs-solutions-api.onrender.com/api/v1 — health: `/api/v1/health` (shows the deployed `commit`) |
 | Web → API proxy | https://kbs-solutions-eta.vercel.app/api/v1/* (same API, first-party cookies) |
 | App version policy (public) | https://kbs-solutions-api.onrender.com/api/v1/app/version |
-| Staging APK 0.2.0 (current) | https://expo.dev/artifacts/eas/q028YCyeSEqU4T7FfSL7lbe1Yw6m2ZAQfEPMqhBCNDQ.apk (EAS build `2b57f798`) |
-| Staging APK 0.1.0 (blocked by policy) | https://expo.dev/artifacts/eas/udr4ltWS4rmqWqjdDGfSzD5W7iUJiPMUP0-0VnXbc3U.apk (EAS build `4295d3b1`) |
+| Staging APK 0.3.0 (current) | https://expo.dev/artifacts/eas/UCKihLtYuqh1CbCKwXXkpVDrHxvJ7W9tQPHRv6oP0Bc.apk (EAS build `ed6d7704`) |
+| Staging APK 0.2.0 (can get stuck after a network drop) | https://expo.dev/artifacts/eas/q028YCyeSEqU4T7FfSL7lbe1Yw6m2ZAQfEPMqhBCNDQ.apk (EAS build `2b57f798`) |
+| Staging APK 0.1.0 (old) | https://expo.dev/artifacts/eas/udr4ltWS4rmqWqjdDGfSzD5W7iUJiPMUP0-0VnXbc3U.apk (EAS build `4295d3b1`) |
 | CI/CD runs | https://github.com/manoj1440/kbs-solutions/actions |
 
 ## Where each piece runs
@@ -96,8 +97,8 @@ Native app changes: bump `version` in `apps/mobile/app.json`, run **Mobile build
 ### Admin configuration on staging (SystemConfig, set in the web admin)
 | Key | Value |
 |---|---|
-| `app.android.minVersion` | `0.2.0` (0.1.0 installs are blocked) |
-| `app.android.downloadUrl` | the 0.2.0 APK link above |
+| `app.android.minVersion` | not set on 2026-12-19 (`/app/version` returns `0.0.0`); set `0.3.0` to block older installs |
+| `app.android.downloadUrl` | not set on 2026-12-19; set the 0.3.0 APK link above |
 | `app.android.latestVersion` | unset |
 
 ## Reset staging data (keep only the Admin + seed)
