@@ -2,7 +2,15 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-19, session 31)
+## Current state (as of 2026-12-19, session 32)
+
+- **Session 32 (F-825, owner request): a Manager earns a share when their Advisor's card is activated.** The Advisor-to-Advisor share already existed (F-824); the Manager's was left outside KBS (F-822), and this replaces that decision. Rules and places: `DOCS/features/F-825-manager-team-share.md`.
+  - **Rules:** one level only, at most one share per card, the Admin sets the amount and alone approves, and a Manager needs approved bank details before requesting. Only leads created on or after `payouts.managerShareFrom` (default 2026-12-19) count, so a share already settled by hand is not paid twice.
+  - **Privacy:** after an Advisor moves, the new Manager does not see the earlier Manager's share.
+  - **Tests:** API e2e 238/238 in 48 suites, unit tests, types and lint pass. `multi-user-day` now also has two Managers claiming from two tabs.
+  - **Live, as Admin:** with the default date an older test lead got no share; with the date moved to 2026-12-18 for under two minutes it gave Test Manager North one share (`KBS-L-RK70EXRG`, batch `KBS-M-CQC0MJ6V`), and the Advisor's paid ₹1,500 stayed the same. The date is back at 2026-12-19, and a wrongly written date is refused. That dummy share is still open to claim.
+  - **Not checked live:** the Manager's own sign-in: "My earnings" and "Share my code" in the app, the "My earnings" view and the code on the web, and the request, approval and payment of a share (covered by the API tests).
+  - **Owner to confirm:** the start date, if Managers were promised shares on older leads.
 
 - **Session 31 (payout bug, bug hunt, multi-user regression; owner request):** every fix below has a test that fails on the old code, except where marked.
   - **Bank file:** applying a file again after a failed run now creates the payouts that run missed. Rows are claimed once, and one failing lead no longer stops the others (the batch still ends `FAILED`).

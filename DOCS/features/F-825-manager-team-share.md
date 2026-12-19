@@ -1,6 +1,6 @@
 # F-825 A Manager's share when their Advisor's card is activated, paid through KBS
 
-Status: IN_PROGRESS (2026-12-19, session 32). Owner request: "are we also having the share that is earned when his/her
+Status: DONE (2026-12-19, session 32). Owner request: "are we also having the share that is earned when his/her
 advisor earns money? … even an advisor can share his code and a manager also shares his/her code, so think in that way".
 Replaces the F-822 decision of 2026-11-15 ("the Manager's share is settled outside KBS"). Not in the PRD (REQ-02 §2.2
 lists upline commissions as out of scope): an owner extension, like F-823 and F-824. Reverse any rule below by saying so.
