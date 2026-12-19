@@ -1,6 +1,6 @@
 # F-827 Skeletons while filtered results load
 
-Status: IN REVIEW (2026-12-19, session 34). Owner request: "when applying filters everywhere on any role in app or web I
+Status: IN REVIEW (2026-12-19, session 34; live on `79c9650`). Owner request: "when applying filters everywhere on any role in app or web I
 want skeleton loading so someone knows data is coming".
 
 ## Rules
