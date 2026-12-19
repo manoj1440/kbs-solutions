@@ -88,7 +88,10 @@ describe('F-106 Agent Codes and reporting hierarchy (FOS-02)', () => {
     const list = await request(app.getHttpServer()).get('/api/v1/hierarchy/pending').set(auth(admin.accessToken)).expect(200);
     const row = list.body.data.find((r: { child: { id: string } }) => r.child.id === adv.user.id);
     expect(row.agentCode.code).toBe('TEAM22');
-    await request(app.getHttpServer()).post(`/api/v1/hierarchy/pending/${row.id}/approve`).set(auth(admin.accessToken)).send({ reason: 'approved by admin' }).expect(201);
+    // approved from two tabs at once: one counts, and the Advisor is never left without a reporting person
+    const tabs = await Promise.all([1, 2].map(() => request(app.getHttpServer()).post(`/api/v1/hierarchy/pending/${row.id}/approve`).set(auth(admin.accessToken)).send({ reason: 'approved by admin' })));
+    expect(tabs.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(await prisma.reportingAssignment.count({ where: { childUserId: adv.user.id, status: 'ACTIVE', effectiveTo: null } })).toBe(1);
     me = await request(app.getHttpServer()).get('/api/v1/auth/me').set(auth(adv.accessToken)).expect(200);
     expect(me.body.data.user.reportingParent.id).toBe(manager.user.id);
 

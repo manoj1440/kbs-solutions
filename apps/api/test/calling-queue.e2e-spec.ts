@@ -137,6 +137,22 @@ describe('F-307 calling queue / F-305 reassignment (RBAC-01, CUST-04)', () => {
     await api().post(`/api/v1/calling/records/${rec}/reassign`).set(auth(adminToken)).set('idempotency-key', idem()).send({ toTelecallerUserId: s.telecallerId, reason: 'nope' }).expect(400);
   });
 
+  it('a first assignment by hand passes the same gates as allocation: accepted row, confirmed consent, Admin only', async () => {
+    const row = { batchId, fullName: 'Waiting Customer', mobile: '+919555609901', pincode: '302001' };
+    const waiting = await prisma.callingRecord.create({ data: { ...row, sourceRowNumber: 901 } });
+    const inReview = await prisma.callingRecord.create({ data: { ...row, sourceRowNumber: 902, mobile: '+919555609902', reviewStatus: 'NEEDS_REVIEW' } });
+    const assign = (id: string, token: string) => api().post(`/api/v1/calling/records/${id}/reassign`).set(auth(token)).set('idempotency-key', idem()).send({ toTelecallerUserId: teamA.telecallerId, reason: 'by hand' });
+    const consent = (value: boolean) => api().put('/api/v1/config/compliance.callingListConsentConfirmedByCompliance').set(auth(adminToken)).send({ value, reason: 'test' }).expect(200);
+    await assign(waiting.id, teamA.manager.accessToken).expect(403);
+    await assign(inReview.id, adminToken).expect(409);
+    await consent(false);
+    await assign(waiting.id, adminToken).expect(409);
+    await consent(true);
+    await assign(waiting.id, adminToken).expect(201);
+    await prisma.allocationEvent.deleteMany({ where: { callingRecordId: waiting.id } });
+    await prisma.callingRecord.deleteMany({ where: { id: { in: [waiting.id, inReview.id] } } });
+  });
+
   it('distribution: Manager sees own team, Admin sees everyone + unassigned count', async () => {
     const m = await api().get('/api/v1/calling/distribution').set(auth(teamA.manager.accessToken)).expect(200);
     expect(m.body.data.telecallers.map((t: { id: string }) => t.id).sort()).toEqual([teamA.telecallerId, teamA2.telecallerId].sort());

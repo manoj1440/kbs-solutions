@@ -161,14 +161,19 @@ export class AgentCodesService {
   async decidePending(actor: Actor, id: string, decision: 'APPROVED' | 'REJECTED', reason: string) {
     const pending = await this.prisma.client.reportingAssignment.findUnique({ where: { id } });
     if (!pending || pending.status !== 'PENDING_APPROVAL') throw AppError.notFound('Pending reporting change');
+    const alreadyDecided = () => new AppError('CONFLICT', 'This reporting change was already decided. Refresh the list.');
     if (decision === 'REJECTED') {
-      const r = await this.prisma.client.reportingAssignment.update({ where: { id }, data: { status: 'REJECTED', effectiveTo: new Date(), approvedByUserId: actor.userId, reason: `${pending.reason ?? ''} | rejected: ${reason}` } });
+      const { count } = await this.prisma.client.reportingAssignment.updateMany({ where: { id, status: 'PENDING_APPROVAL' }, data: { status: 'REJECTED', effectiveTo: new Date(), approvedByUserId: actor.userId, reason: `${pending.reason ?? ''} | rejected: ${reason}` } });
+      if (!count) throw alreadyDecided();
       RequestContextStore.audit({ entityType: 'ReportingAssignment', entityId: id, after: { status: 'REJECTED' }, reason });
-      return r;
+      return this.prisma.client.reportingAssignment.findUniqueOrThrow({ where: { id } });
     }
     await this.assertNoLoop(pending.childUserId, pending.parentUserId); // the line may have changed since it was asked for
     const before = await this.hierarchy.currentParentId(pending.childUserId);
     const r = await this.prisma.client.$transaction(async (tx) => {
+      // claim it first: a second decision at the same moment would close the line this one just opened
+      const { count } = await tx.reportingAssignment.updateMany({ where: { id, status: 'PENDING_APPROVAL' }, data: { approvedByUserId: actor.userId } });
+      if (!count) throw alreadyDecided();
       await tx.reportingAssignment.updateMany({ where: { childUserId: pending.childUserId, status: 'ACTIVE', effectiveTo: null }, data: { effectiveTo: new Date(), status: 'CLOSED' } });
       return tx.reportingAssignment.update({ where: { id }, data: { status: 'ACTIVE', effectiveFrom: new Date(), approvedByUserId: actor.userId, reason: `${pending.reason ?? ''} | approved: ${reason}` } });
     });

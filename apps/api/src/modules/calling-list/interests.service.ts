@@ -56,7 +56,7 @@ export class InterestsService {
   }
 
   async list(actor: Actor, q: { callingRecordId?: string; telecallerUserId?: string }) {
-    const rows = await this.load({ ...this.scopeWhere(actor), ...(q.callingRecordId ? { callingRecordId: q.callingRecordId } : {}), ...(q.telecallerUserId ? { telecallerUserId: q.telecallerUserId } : {}) });
+    const rows = await this.load({ AND: [this.scopeWhere(actor), { callingRecordId: q.callingRecordId, telecallerUserId: q.telecallerUserId }] }); // the filter narrows the scope, never replaces it
     return rows.map((r) => this.view(r));
   }
 

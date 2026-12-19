@@ -68,6 +68,8 @@ describe('A21 Telecaller interest → bank application number → MIS status', (
     const st = await loginAs(app, prisma, stranger.telecallerMobile);
     await api().post(`/api/v1/calling/interests/${interestId}/bank-reference`).set(auth(st.accessToken)).set('idempotency-key', idem()).send({ referenceKind: 'APPLICATION_NO', referenceValue: 'X1' }).expect(404);
     expect((await api().get('/api/v1/calling/interests').set(auth(st.accessToken)).expect(200)).body.data).toHaveLength(0);
+    // nor by asking for the other Telecaller, as a Telecaller or as another team's Manager
+    for (const token of [st.accessToken, stranger.manager.accessToken]) expect((await api().get(`/api/v1/calling/interests?telecallerUserId=${tc.id}`).set(auth(token)).expect(200)).body.data).toHaveLength(0);
   });
 
   it('MIS with that number updates the interest (bank values verbatim), notifies the Telecaller, no lead/payout rows', async () => {

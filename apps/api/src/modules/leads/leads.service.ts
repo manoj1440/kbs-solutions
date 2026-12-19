@@ -166,7 +166,8 @@ export class LeadsService {
   async stepDetails(actor: Actor, id: string, body: LeadDetailsBody) {
     const { row, data } = await this.draft(actor, id);
     this.assertStep(row.step as LeadStep, 'DETAILS');
-    await this.save(id, { ...data, fullName: body.fullName, email: body.email, dob: body.dob }, 'PAN', row.step as LeadStep);
+    // the PAN was verified against the name, so a new name needs a new check
+    await this.save(id, { ...data, fullName: body.fullName, email: body.email, dob: body.dob, ...(body.fullName === data.fullName ? {} : { panVerification: undefined }) }, 'PAN', row.step as LeadStep);
     return this.viewDraft(actor, id);
   }
 
@@ -248,6 +249,7 @@ export class LeadsService {
     if (existing) return this.detail(actor, existing.id);
     const { row, data } = await this.draft(actor, id);
     if ((row.step as LeadStep) !== 'REVIEW') throw new AppError('CONFLICT', `Complete step ${row.step} first.`, { currentStep: row.step });
+    if (data.panEncrypted && !data.panVerification) throw new AppError('VALIDATION_FAILED', 'The customer name changed. Verify the PAN again, then submit.', { problems: ['pan'] });
     const problems: string[] = [];
     if (!data.mobile) problems.push('mobile');
     if (!data.fullName) problems.push('fullName');

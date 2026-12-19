@@ -99,4 +99,30 @@ describe('F-204 expiry and reactivation / F-205 visibility', () => {
     expect(filtered.body.data.map((r: { telecaller: { id: string } }) => r.telecaller.id)).toEqual([b.telecallerId]);
     await request(app.getHttpServer()).put('/api/v1/config/training.reactivationWindowHours').set(auth(admin.accessToken)).send({ value: null, reason: 'restore' }).expect(200);
   });
+
+  it('A22: a deadline passing after the Admin deactivated someone does not let the Manager bring them back', async () => {
+    const admin = await loginAs(app, prisma, ADMIN_MOBILE);
+    const a = await setupManagerAndTelecaller(app, prisma, '63');
+    const post = (path: string, token: string) => request(app.getHttpServer()).post(`/api/v1${path}`).set(auth(token)).send({ reason: 'test reason' });
+    await loginAs(app, prisma, a.telecallerMobile); // starts the training window
+    await post(`/users/${a.telecallerId}/deactivate`, admin.accessToken).expect(201);
+    await prisma.trainingEnrollment.update({ where: { telecallerUserId: a.telecallerId }, data: { status: 'IN_PROGRESS', deadlineAt: new Date(Date.now() - 60_000) } });
+    await post('/training/sweep', admin.accessToken).expect(201);
+    await post(`/telecallers/${a.telecallerId}/training/reactivate`, a.manager.accessToken).expect(409);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: a.telecallerId } })).status).toBe('DEACTIVATED');
+  });
+
+  it('F-202: an open attempt keeps its questions after the Admin publishes new ones', async () => {
+    const admin = await loginAs(app, prisma, ADMIN_MOBILE);
+    const a = await setupManagerAndTelecaller(app, prisma, '64');
+    const t = await loginAs(app, prisma, a.telecallerMobile);
+    await request(app.getHttpServer()).post('/api/v1/training/modules/1/video-progress').set(auth(t.accessToken)).send({ positionSec: 10, durationSec: 10, completed: true }).expect(201);
+    const start = async () => (await request(app.getHttpServer()).post('/api/v1/training/modules/1/attempts').set(auth(t.accessToken)).expect(201)).body.data as { attemptId: string; questions: Array<{ id: string }> };
+    const first = await start();
+    await publishAll(app, admin.accessToken);
+    const resumed = await start();
+    expect(resumed.attemptId).toBe(first.attemptId);
+    expect(resumed.questions.map((q) => q.id)).toEqual(first.questions.map((q) => q.id));
+    expect(resumed.questions.length).toBeGreaterThan(0);
+  });
 });

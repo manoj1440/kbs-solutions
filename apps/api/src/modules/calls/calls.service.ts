@@ -112,6 +112,12 @@ export class CallsService {
         return true;
       case 'CONNECTED':
         if (a.connectedAt) return false; // duplicate
+        if (a.endedAt) {
+          // arrived after the end of the call: record the answer, but do not reopen the call
+          await this.prisma.client.callAttempt.update({ where: { id: a.id }, data: { providerState: 'ENDED', connectedAt: ev.at, durationSec: a.durationSec ?? Math.max(0, Math.round((a.endedAt.getTime() - ev.at.getTime()) / 1000)) } });
+          if (!a.recording) await this.prisma.client.callRecording.create({ data: { callAttemptId: a.id, status: 'PENDING' } });
+          return true;
+        }
         await this.prisma.client.callAttempt.update({ where: { id: a.id }, data: { providerState: 'CONNECTED', connectedAt: ev.at } });
         return true;
       case 'ENDED': {

@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 
 import type { SubmitAttemptBody, VideoProgressBody } from '@kbs/shared';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
@@ -26,6 +26,8 @@ function shuffle<T>(arr: T[]): T[] {
 /** F-203: Telecaller training flow — sequential modules, attempts, scoring, pass rule (REQ-05 §5.2–5.3). */
 @Injectable()
 export class TrainingLearnerService {
+  private readonly log = new Logger(TrainingLearnerService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -130,7 +132,11 @@ export class TrainingLearnerService {
       throw new AppError('VALIDATION_FAILED', 'Watch the module video before starting the assessment.');
     }
     const open = await this.prisma.client.trainingAttempt.findFirst({ where: { moduleResultId: r.id, submittedAt: null }, orderBy: { startedAt: 'desc' } });
-    const questions = await this.prisma.client.trainingQuestion.findMany({ where: { moduleId: r.moduleId, active: true, version: r.module.version }, orderBy: { sequence: 'asc' } });
+    const questions = await this.prisma.client.trainingQuestion.findMany({
+      // an open attempt keeps the questions it started with, also after the Admin publishes a new version (F-202)
+      where: open ? { id: { in: open.questionIds as string[] } } : { moduleId: r.moduleId, active: true, version: r.module.version },
+      orderBy: { sequence: 'asc' },
+    });
     if (questions.length === 0) throw new AppError('CONFLICT', 'This module has no questions yet.');
     const shuffleOn = this.config.getBool('training.shuffleQuestions');
     let attempt = open;
@@ -210,7 +216,8 @@ export class TrainingLearnerService {
       const managerId = await this.hierarchy.currentParentId(actor.userId);
       await this.notifications.notify({ recipientUserId: actor.userId, kind: 'TRAINING_PASSED', title: 'Training complete', body: 'You passed all three modules. Your calling queue is now available.', dedupeKey: `training.passed:${enrollment.id}` });
       if (managerId) await this.notifications.notify({ recipientUserId: managerId, kind: 'TRAINING_PASSED', title: 'Telecaller completed training', body: 'A Telecaller on your team passed all three modules.', deepLink: { entityType: 'User', entityId: actor.userId }, dedupeKey: `training.passed.mgr:${enrollment.id}` });
-      await this.allocation.rebalance({ actorUserId: actor.userId, reason: 'Telecaller passed training' });
+      // the pass is already saved: a failed hand-out must not show the learner an error (Admin can allocate again)
+      await this.allocation.rebalance({ actorUserId: actor.userId, reason: 'Telecaller passed training' }).catch((e: Error) => this.log.error(`rebalance after training failed: ${e.message}`));
     }
     return {
       attemptId,

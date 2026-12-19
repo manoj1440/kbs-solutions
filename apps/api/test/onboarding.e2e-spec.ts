@@ -126,7 +126,10 @@ describe('F-401 Advisor onboarding / F-402 Agent Code (FOS-01, FOS-02)', () => {
     const up2 = await api().post('/api/v1/files/cheque').set(t).attach('file', png, { filename: 'cheque2.png', contentType: 'image/png' }).expect(201);
     await api().put('/api/v1/onboarding/me/cheque').set(t).send({ fileId: up2.body.data.id }).expect(200);
     await api().post('/api/v1/onboarding/me/submit').set(t).set('idempotency-key', idem()).expect(201);
-    const appr = await api().post(`/api/v1/onboarding/review/${adv.user.id}`).set(auth(adminToken)).set('idempotency-key', idem()).send({ decision: 'APPROVE' }).expect(201);
+    // decided from two tabs at once: one counts
+    const tabs = await Promise.all([1, 2].map(() => api().post(`/api/v1/onboarding/review/${adv.user.id}`).set(auth(adminToken)).set('idempotency-key', idem()).send({ decision: 'APPROVE' })));
+    expect(tabs.map((r) => r.status).sort()).toEqual([201, 409]);
+    const appr = tabs.find((r) => r.status === 201)!;
     expect(appr.body.data.step).toBe('COMPLETE');
     const user = await prisma.user.findUniqueOrThrow({ where: { id: adv.user.id } });
     expect(user.status).toBe('ACTIVE');
@@ -147,6 +150,9 @@ describe('F-401 Advisor onboarding / F-402 Agent Code (FOS-01, FOS-02)', () => {
     await api().put('/api/v1/onboarding/me/consent').set(t).send({ privacyNoticeVersion: v.privacyNoticeVersion, identityConsent: true, termsAccepted: true }).expect(200);
     const start = await api().post('/api/v1/onboarding/me/identity/start').set(t).expect(201);
     await api().post('/api/v1/onboarding/me/identity/complete').set(t).send({ sessionRef: start.body.data.identity.sessionRef, payload: 'MOCK_OK' }).expect(201);
+    // the verified name is locked; the email is not, nor is the same name typed differently
+    await api().put('/api/v1/onboarding/me/personal').set(t).send({ fullName: 'Someone Else', email: 'bala@example.com' }).expect(409);
+    await api().put('/api/v1/onboarding/me/personal').set(t).send({ fullName: 'bala  advisor', email: 'bala2@example.com' }).expect(200);
     await api().put('/api/v1/onboarding/me/bank').set(t).send({ accountHolderName: 'Bala', accountNumber: '9876543210', ifsc: 'ICIC0000001', bankName: 'ICICI' }).expect(200);
     const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64)]);
     const up = await api().post('/api/v1/files/cheque').set(t).attach('file', png, { filename: 'c.png', contentType: 'image/png' }).expect(201);

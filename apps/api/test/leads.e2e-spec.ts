@@ -132,6 +132,18 @@ describe('F-406 lead creation / F-407 link + bank reference (FOS-03/04/05)', () 
     expect((await api().get('/api/v1/leads').set(auth(adminToken)).expect(200)).body.meta.total).toBe(1);
   });
 
+  it('a name changed after the PAN check needs a new PAN check before submit', async () => {
+    const t = auth(advToken);
+    const id = await fullDraft(advToken, { mobile: '9811122299' });
+    const submit = () => api().post(`/api/v1/leads/drafts/${id}/submit`).set(t).set('idempotency-key', idem());
+    await api().patch(`/api/v1/leads/drafts/${id}/details`).set(t).send({ fullName: 'Someone Else' }).expect(200);
+    expect((await submit().expect(400)).body.error.message).toContain('Verify the PAN again');
+    await api().patch(`/api/v1/leads/drafts/${id}/pan`).set(t).send({ pan: 'ABCPR1234K' }).expect(200);
+    const lead = (await submit().expect(201)).body.data;
+    expect(lead).toMatchObject({ customer: { name: 'Someone Else' }, panVerificationStatus: 'VERIFIED' });
+    await prisma.lead.delete({ where: { id: lead.id } });
+  });
+
   it('REQ-11 §11.7: a pincode where the card is not available is refused at the step and again at submit — no lead; All-India card passes anywhere', async () => {
     const t = auth(advToken);
     const before = await prisma.lead.count();

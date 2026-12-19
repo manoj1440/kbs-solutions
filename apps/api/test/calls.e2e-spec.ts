@@ -69,6 +69,12 @@ describe('F-309 calls / F-310 outcomes (CALL-01/02/04, CUST-04)', () => {
     // unknown call id ignored
     const unk = await events([{ providerCallId: 'mock-nope', type: 'ENDED' }]);
     expect(unk.body.data).toEqual({ received: 1, applied: 0 });
+    // an answer reported after the end is kept without reopening the call
+    const late = await prisma.callAttempt.create({ data: { callingRecordId: rec1, telecallerUserId: (await prisma.callAttempt.findUniqueOrThrow({ where: { id: call.id } })).telecallerUserId, providerKey: 'mock', providerCallId: 'mock-late', idempotencyKey: idem(), targetMobileMasked: '••••', providerState: 'NO_ANSWER', initiatedAt: t0, endedAt: new Date(t0.getTime() + 30000) } });
+    await events([{ providerCallId: 'mock-late', type: 'CONNECTED', at: new Date(t0.getTime() + 10000).toISOString() }]);
+    expect(await prisma.callAttempt.findUniqueOrThrow({ where: { id: late.id } })).toMatchObject({ providerState: 'ENDED', durationSec: 20 });
+    await prisma.callRecording.deleteMany({ where: { callAttemptId: late.id } });
+    await prisma.callAttempt.delete({ where: { id: late.id } });
   });
 
   it('CALL-02: recording FAILED → "Recording unavailable"; AVAILABLE → playable by Manager/Admin only, logged', async () => {

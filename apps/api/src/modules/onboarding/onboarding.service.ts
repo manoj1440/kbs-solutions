@@ -129,6 +129,12 @@ export class OnboardingService {
   async personal(actor: Actor, body: OnboardingPersonalBody) {
     const p = await this.profile(actor.userId);
     this.assertEditable(p, 'PERSONAL');
+    if (p.identityStatus === 'VERIFIED') {
+      // the identity was checked against this name, so a new name would carry a check it never passed
+      const same = (v: string | null) => (v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const u = await this.prisma.client.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { fullName: true } });
+      if (same(u.fullName) !== same(body.fullName)) throw new AppError('CONFLICT', 'Your name is already verified with your identity and cannot be changed here. Contact support if it is wrong.', { field: 'fullName' });
+    }
     await this.prisma.client.user.update({ where: { id: actor.userId }, data: { fullName: body.fullName, email: body.email } });
     await this.advance(actor.userId, 'PERSONAL', 'CONSENT');
     RequestContextStore.audit({ entityId: actor.userId, after: { fullName: body.fullName, emailDomain: body.email.split('@')[1] } });
@@ -288,12 +294,14 @@ export class OnboardingService {
 
   private async activate(userId: string, profileId: string, reviewerId: string | null, reason: string) {
     const wasPending = (await this.prisma.client.user.findUnique({ where: { id: userId }, select: { status: true } }))?.status === 'PENDING_ONBOARDING';
-    await this.prisma.client.$transaction([
-      this.prisma.client.advisorProfile.update({ where: { id: profileId }, data: { onboardingStep: 'COMPLETE', reviewedByUserId: reviewerId, reviewedAt: new Date(), reviewOutcome: 'APPROVED', reviewReason: reason } }),
+    await this.prisma.client.$transaction(async (tx) => {
+      // a reviewer's decision counts only while it is still awaited: of two at once, the second is refused
+      const { count } = await tx.advisorProfile.updateMany({ where: { id: profileId, ...(reviewerId ? { onboardingStep: 'AWAITING_REVIEW' as const } : {}) }, data: { onboardingStep: 'COMPLETE', reviewedByUserId: reviewerId, reviewedAt: new Date(), reviewOutcome: 'APPROVED', reviewReason: reason } });
+      if (!count) throw new AppError('CONFLICT', 'These details are not awaiting review.');
       // only an Advisor is waiting to be activated; a Manager is already an active user (F-823)
-      this.prisma.client.user.updateMany({ where: { id: userId, status: 'PENDING_ONBOARDING' }, data: { status: 'ACTIVE' } }),
-      ...(wasPending ? [this.prisma.client.userLifecycleEvent.create({ data: { userId, eventType: 'ACTIVATED', actorUserId: reviewerId, reason } })] : []),
-    ]);
+      await tx.user.updateMany({ where: { id: userId, status: 'PENDING_ONBOARDING' }, data: { status: 'ACTIVE' } });
+      if (wasPending) await tx.userLifecycleEvent.create({ data: { userId, eventType: 'ACTIVATED', actorUserId: reviewerId, reason } });
+    });
     await this.notifications.notify({ recipientUserId: userId, kind: 'ONBOARDING_APPROVED', title: 'Welcome to KBS Solutions', body: 'Your onboarding is approved. You can now browse cards and create leads.', dedupeKey: `onboarding:approved:${profileId}` });
   }
 
@@ -323,7 +331,8 @@ export class OnboardingService {
       await this.activate(userId, p.id, actor.userId, body.reason ?? 'approved by Admin');
     } else {
       // send back to REVIEW so the Advisor can fix and resubmit; earlier verified steps are kept
-      await this.prisma.client.advisorProfile.update({ where: { id: p.id }, data: { onboardingStep: 'REVIEW', reviewedByUserId: actor.userId, reviewedAt: new Date(), reviewOutcome: 'REJECTED', reviewReason: body.reason, submittedAt: null } });
+      const { count } = await this.prisma.client.advisorProfile.updateMany({ where: { id: p.id, onboardingStep: 'AWAITING_REVIEW' }, data: { onboardingStep: 'REVIEW', reviewedByUserId: actor.userId, reviewedAt: new Date(), reviewOutcome: 'REJECTED', reviewReason: body.reason, submittedAt: null } });
+      if (!count) throw new AppError('CONFLICT', 'These details are not awaiting review.');
       await this.notifications.notify({ recipientUserId: userId, kind: 'ONBOARDING_ISSUE', title: 'Onboarding needs changes', body: body.reason ?? 'Please review your details and resubmit.', dedupeKey: `onboarding:rejected:${p.id}:${Date.now()}` });
     }
     RequestContextStore.audit({ entityId: userId, after: { decision: body.decision }, reason: body.reason });

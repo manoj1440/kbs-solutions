@@ -260,7 +260,7 @@ export class AllocationService {
    * The record keeps its history and outcomes; an AllocationEvent records from/to/actor/reason.
    */
   async reassign(actor: Actor, recordId: string, body: ReassignRecordBody) {
-    const r = await this.prisma.client.callingRecord.findUnique({ where: { id: recordId }, select: { id: true, assignedTelecallerUserId: true, hiddenAt: true, batchId: true, fullName: true } });
+    const r = await this.prisma.client.callingRecord.findUnique({ where: { id: recordId }, select: { id: true, assignedTelecallerUserId: true, hiddenAt: true, batchId: true, fullName: true, reviewStatus: true } });
     if (!r) throw AppError.notFound('Record');
     if (r.hiddenAt) throw new AppError('CONFLICT', 'Hidden records cannot be reassigned.');
     if (r.assignedTelecallerUserId === body.toTelecallerUserId) throw new AppError('CONFLICT', 'The record is already assigned to that Telecaller.');
@@ -270,15 +270,21 @@ export class AllocationService {
     if (target.trainingEnrollment?.status !== 'PASSED') throw new AppError('VALIDATION_FAILED', 'Target Telecaller has not completed training.');
     if (actor.role === 'MANAGER') {
       const inTeam = (id: string | null) => Boolean(id && actor.teamUserIds.includes(id));
-      if (!inTeam(target.id) || (r.assignedTelecallerUserId && !inTeam(r.assignedTelecallerUserId))) {
+      if (!inTeam(target.id) || !inTeam(r.assignedTelecallerUserId)) {
         throw new AppError('RBAC_FORBIDDEN', 'Managers can only reassign within their own team; ask the Admin for cross-team moves.');
       }
     }
+    if (!r.assignedTelecallerUserId) {
+      // a first assignment puts the customer up for calling, so it passes the same gates as allocation
+      if (r.reviewStatus !== 'ACCEPTED') throw new AppError('CONFLICT', 'Accept this record in the review queue before assigning it.');
+      if (!(await this.allowed(r.batchId))) throw new AppError('CONFLICT', 'Calling consent is not confirmed for this list. Confirm it before assigning customers.');
+    }
     const now = new Date();
-    await this.prisma.client.$transaction([
-      this.prisma.client.callingRecord.update({ where: { id: recordId }, data: { assignedTelecallerUserId: target.id, assignedAt: now } }),
-      this.prisma.client.allocationEvent.create({ data: { callingRecordId: recordId, fromTelecallerUserId: r.assignedTelecallerUserId, toTelecallerUserId: target.id, batchId: r.batchId, actorUserId: actor.userId, reason: `MANUAL_REASSIGNMENT: ${body.reason}` } }),
-    ]);
+    await this.prisma.client.$transaction(async (tx) => {
+      const moved = await tx.callingRecord.updateMany({ where: { id: recordId, assignedTelecallerUserId: r.assignedTelecallerUserId, hiddenAt: null }, data: { assignedTelecallerUserId: target.id, assignedAt: now } });
+      if (!moved.count) throw new AppError('CONFLICT', 'This record was just changed by someone else. Refresh and try again.');
+      await tx.allocationEvent.create({ data: { callingRecordId: recordId, fromTelecallerUserId: r.assignedTelecallerUserId, toTelecallerUserId: target.id, batchId: r.batchId, actorUserId: actor.userId, reason: `MANUAL_REASSIGNMENT: ${body.reason}` } });
+    });
     await this.notifications.notify({ recipientUserId: target.id, kind: 'ASSIGNMENT_NEW', title: 'New customer assigned (1)', body: `${r.fullName} was moved to your calling queue.`, deepLink: { entityType: 'CallingRecord', entityId: recordId }, dedupeKey: `reassign:${recordId}:${now.getTime()}` });
     RequestContextStore.audit({ entityId: recordId, before: { assignedTelecallerUserId: r.assignedTelecallerUserId }, after: { assignedTelecallerUserId: target.id }, reason: body.reason });
     return { id: recordId, assignedTelecallerUserId: target.id, assignedTelecaller: { id: target.id, fullName: target.fullName }, assignedAt: now.toISOString() };

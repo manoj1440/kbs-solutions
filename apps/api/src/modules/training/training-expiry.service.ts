@@ -28,14 +28,14 @@ export class TrainingExpiryService {
   /** Deactivates every Telecaller whose window has elapsed without passing all modules. Idempotent. */
   async sweep(): Promise<{ expired: number }> {
     const due = await this.prisma.client.trainingEnrollment.findMany({
-      where: { status: { in: ['IN_PROGRESS', 'REACTIVATED_IN_PROGRESS'] }, deadlineAt: { lt: new Date() } },
+      // someone the Admin already deactivated stays the Admin's decision (A22); expiring them would hand it to the Manager
+      where: { status: { in: ['IN_PROGRESS', 'REACTIVATED_IN_PROGRESS'] }, deadlineAt: { lt: new Date() }, telecaller: { status: 'ACTIVE' } },
       select: { id: true, telecallerUserId: true, deadlineAt: true },
     });
     let expired = 0;
     for (const e of due) {
       try {
-        await this.expire(e);
-        expired++;
+        if (await this.expire(e)) expired++;
       } catch (err) {
         this.logger.warn({ enrollmentId: e.id, err: (err as Error).message }, 'expiry failed');
       }
@@ -43,16 +43,18 @@ export class TrainingExpiryService {
     return { expired };
   }
 
-  private async expire(e: { id: string; telecallerUserId: string; deadlineAt: Date | null }) {
-    await this.prisma.client.$transaction(async (tx) => {
-      const fresh = await tx.trainingEnrollment.findUniqueOrThrow({ where: { id: e.id } });
-      if (fresh.status !== 'IN_PROGRESS' && fresh.status !== 'REACTIVATED_IN_PROGRESS') return;
-      await tx.trainingEnrollment.update({ where: { id: e.id }, data: { status: 'EXPIRED_DEACTIVATED' } });
+  private async expire(e: { id: string; telecallerUserId: string; deadlineAt: Date | null }): Promise<boolean> {
+    const done = await this.prisma.client.$transaction(async (tx) => {
+      // re-checked here: since the list was read they may have passed, been given a new window or been deactivated
+      const { count } = await tx.trainingEnrollment.updateMany({ where: { id: e.id, status: { in: ['IN_PROGRESS', 'REACTIVATED_IN_PROGRESS'] }, deadlineAt: { lt: new Date() }, telecaller: { status: 'ACTIVE' } }, data: { status: 'EXPIRED_DEACTIVATED' } });
+      if (!count) return false;
       await tx.user.update({ where: { id: e.telecallerUserId }, data: { status: 'DEACTIVATED' } });
       await tx.userLifecycleEvent.create({ data: { userId: e.telecallerUserId, eventType: 'DEACTIVATED', reason: 'TRAINING_DEADLINE', metadata: { deadlineAt: e.deadlineAt?.toISOString() } } });
       await tx.session.updateMany({ where: { userId: e.telecallerUserId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'TRAINING_DEADLINE' } });
       await tx.officialIdCard.updateMany({ where: { userId: e.telecallerUserId, revokedAt: null }, data: { revokedAt: new Date() } }); // F-312
+      return true;
     });
+    if (!done) return false;
     await this.audit.record({ action: 'training.expire', entityType: 'User', entityId: e.telecallerUserId, actor: { userId: null, role: null }, metadata: { enrollmentId: e.id, deadlineAt: e.deadlineAt?.toISOString() } });
     const managerId = await this.hierarchy.currentParentId(e.telecallerUserId);
     await this.notifications.notify({
@@ -72,6 +74,7 @@ export class TrainingExpiryService {
         dedupeKey: `training.expired.mgr:${e.id}:${e.deadlineAt?.toISOString() ?? 'none'}`,
       });
     }
+    return true;
   }
 
   /** Manager reactivation: resume at the first module not passed; new window from config (null → gate stays closed). */
