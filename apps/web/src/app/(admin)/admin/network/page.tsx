@@ -82,7 +82,7 @@ export default async function NetworkPolicyPage({
                 { href: '/admin/network?outcome=all', label: 'All', icon: Activity },
               ]}
             />
-            <span className="text-xs text-muted-foreground tabular-nums">{eventsTotal} {outcomeLabel} events · allowed checks sampled 1/5min per telecaller</span>
+            <span data-skeleton="text" className="text-xs text-muted-foreground tabular-nums">{eventsTotal} {outcomeLabel} events · allowed checks sampled 1/5min per telecaller</span>
           </div>
           <div className="min-h-0 flex-1">
             <AccessEventsTable rows={events.data} />

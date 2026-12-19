@@ -65,7 +65,9 @@ export async function EntitlementsLedger({ basePath, leadBase, sp, title, selfId
         }
         footer={
           <div className="flex shrink-0 items-center border-t border-border-subtle px-4 py-2 text-xs text-muted-foreground tabular-nums">
-            {total.toLocaleString('en-IN')} entitlement{total === 1 ? '' : 's'} · page {page} of {pages}
+            <span data-skeleton="text">
+              {total.toLocaleString('en-IN')} entitlement{total === 1 ? '' : 's'} · page {page} of {pages}
+            </span>
             {selfId && sp.advisorId === selfId ? <span className="ml-auto">Request your own payouts in the KBS app, under My earnings.</span> : null}
           </div>
         }

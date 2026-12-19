@@ -77,7 +77,9 @@ export default async function ManagerAdvisorsPage({
           <AdvisorsTable rows={data.rows} qs={qs.toString()} />
         </div>
         <div className="flex shrink-0 items-center border-t border-border-subtle px-4 py-2 text-xs text-muted-foreground tabular-nums">
-          {data.rows.length} Advisor{data.rows.length === 1 ? '' : 's'}
+          <span data-skeleton="text">
+            {data.rows.length} Advisor{data.rows.length === 1 ? '' : 's'}
+          </span>
         </div>
       </section>
     </div>

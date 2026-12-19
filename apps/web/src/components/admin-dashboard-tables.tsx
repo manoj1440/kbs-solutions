@@ -61,7 +61,7 @@ function Frame({
       <section aria-label={title} className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border-subtle p-3">
           <AdminDashboardNav active={path} />
-          <span className="text-xs text-muted-foreground tabular-nums">
+          <span data-skeleton="text" className="text-xs text-muted-foreground tabular-nums">
             <CalendarRange className="mr-1 inline size-3.5 -translate-y-px" aria-hidden="true" />
             {meta.from || meta.to ? `${meta.from ?? '…'} → ${meta.to ?? '…'}` : 'All time'} · as of {formatDateTime(meta.asOf)}
           </span>

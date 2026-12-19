@@ -565,6 +565,55 @@ select:not([multiple]):not([size]) {
   }
 }
 
+/* F-827: new results are on their way (a filter, tab, period or page was chosen). The filters stay; every old figure and
+   row becomes a placeholder of the same size, so nothing jumps and no old value can be read as the new one.
+   Mark other results with data-skeleton: "text" for a figure or line, "block" for a chart or list. */
+[data-results='loading'] :is([data-skeleton], [data-slot='table-body'] [data-slot='table-cell']) {
+  position: relative;
+  color: transparent !important;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-results='loading'] :is([data-skeleton], [data-slot='table-body'] [data-slot='table-cell']) * {
+  visibility: hidden;
+}
+
+[data-results='loading'] [data-skeleton='text'] {
+  width: fit-content;
+  min-width: 3rem;
+  max-width: 100%;
+}
+
+[data-results='loading'] :is([data-skeleton], [data-slot='table-body'] [data-slot='table-cell'])::after {
+  position: absolute;
+  background: hsl(var(--surface-strong));
+  animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  content: '';
+}
+
+[data-results='loading'] [data-skeleton='text']::after {
+  inset: 12% 0;
+  border-radius: 6px;
+}
+
+[data-results='loading'] [data-skeleton='block']::after {
+  inset: 0;
+  border-radius: 12px;
+}
+
+[data-results='loading'] [data-slot='table-body'] [data-slot='table-cell']::after {
+  inset: calc(50% - 7px) 25% auto 12px;
+  height: 14px;
+  border-radius: 6px;
+}
+
+@container (max-width: 700px) {
+  [data-results='loading'] [data-responsive] [data-slot='table-body'] [data-slot='table-cell']::after {
+    inset: auto 35% 2px 0;
+  }
+}
+
 .admin-workspace a:focus-visible,
 .admin-workspace summary:focus-visible {
   outline: 2px solid hsl(var(--ring));

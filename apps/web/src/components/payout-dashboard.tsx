@@ -121,7 +121,7 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
         <Button asChild variant="ghost" size="sm" className="h-9">
           <Link href={basePath}>Reset</Link>
         </Button>
-        <span className="ml-auto text-2xs text-muted-foreground">
+        <span data-skeleton="text" className="ml-auto text-2xs text-muted-foreground">
           as of {formatDateTime(d.meta.asOf)} · {d.meta.source}
         </span>
       </Form>
@@ -136,7 +136,7 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
       <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto lg:overflow-visible">
         <div className="grid items-start gap-3 lg:grid-cols-2">
           <section aria-label="Where the eligible value sits" className="rounded-2xl border border-border bg-card p-4 shadow-card">
-            <div className="grid gap-3">
+            <div data-skeleton="block" className="grid gap-3">
               {tiles
                 .filter((x) => x.inEligible)
                 .map((x) => (
@@ -160,18 +160,18 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
           </section>
           <div className="grid gap-3">
             <section aria-label="Confirmed transfers" className="rounded-2xl border border-border bg-card p-4 shadow-card">
-              <div className="text-2xl font-semibold text-foreground tabular-nums">{formatInr(d.confirmedTransfers.amountInr)}</div>
-              <div className="mt-1 text-xs text-fg-2">
+              <div data-skeleton="text" className="text-2xl font-semibold text-foreground tabular-nums">{formatInr(d.confirmedTransfers.amountInr)}</div>
+              <div data-skeleton="text" className="mt-1 text-xs text-fg-2">
                 Confirmed transfers · {d.confirmedTransfers.count} paid request(s) · {d.missingProof} recorded without proof
               </div>
             </section>
             <section aria-label="Dual-approval backlog" className="rounded-2xl border border-border bg-card p-4 shadow-card">
-              <div className="mb-3 text-xs text-fg-2">
+              <div data-skeleton="text" className="mb-3 text-xs text-fg-2">
                 Dual-approval backlog: <span className="font-semibold text-foreground tabular-nums">{d.approvals.pendingCount}</span> request(s) · {formatInr(d.approvals.pendingAmountInr)} · Manager {d.approvals.awaitingManager} · Admin {d.approvals.awaitingAdmin}
               </div>
               <div className="grid gap-2">
                 <div className="text-2xs font-medium text-muted-foreground">Age of pending requests</div>
-                <div className="grid grid-cols-4 gap-2 text-center text-sm">
+                <div data-skeleton="block" className="grid grid-cols-4 gap-2 text-center text-sm">
                   {aging.map(([l, n], i) => (
                     <div key={l} className="rounded-xl border border-border p-2.5">
                       <div className="text-lg font-semibold text-foreground tabular-nums">{n}</div>

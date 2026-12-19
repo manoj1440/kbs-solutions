@@ -182,11 +182,11 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         <section aria-label="Payout earned" className="hero-ink flex min-w-0 flex-col gap-4 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-ui font-medium text-fg-2">Payout earned</h2>
-            <span className="glass-tile rounded-md px-3 py-1 text-2xs font-medium text-fg-2">{rangeLabel}</span>
+            <span data-skeleton="text" className="glass-tile rounded-md px-3 py-1 text-2xs font-medium text-fg-2">{rangeLabel}</span>
           </div>
           <div>
-            <p className="truncate text-[40px] leading-[48px] font-semibold text-foreground tabular-nums">{formatInr(earned)}</p>
-            <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <p data-skeleton="text" className="truncate text-[40px] leading-[48px] font-semibold text-foreground tabular-nums">{formatInr(earned)}</p>
+            <p data-skeleton="text" className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {prev ? <DeltaBadge current={earned} previous={prev.payoutEarnedInr} suffix="" /> : null}
               <span>
                 {business.payouts.eligible.value} payouts · {formatInr(business.payouts.paid.amountInr ?? 0)} paid {prev ? `· ${prevLabel}` : ''}
@@ -233,8 +233,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                 <span className="flex items-start justify-between gap-2">
                   <span className="text-ui font-medium text-fg-2">{k.label}</span>
                 </span>
-                <span className="mt-3 block truncate text-[28px] leading-9 font-semibold tabular-nums">{k.value.toLocaleString('en-IN')}</span>
-                <span className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
+                <span data-skeleton="text" className="mt-3 block truncate text-[28px] leading-9 font-semibold tabular-nums">{k.value.toLocaleString('en-IN')}</span>
+                <span data-skeleton="text" className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
                   {k.prev != null ? <DeltaBadge current={k.value} previous={k.prev} suffix="" /> : null}
                   <span className="truncate text-muted-foreground" title={k.hint}>
                     {k.hint}
@@ -257,8 +257,8 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
 
         <section aria-label="Trend" className="glass min-w-0 rounded-2xl p-5 lg:col-span-2 xl:col-span-1">
           <h2 className="text-base font-medium text-foreground">Leads & approvals</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">{trendIsPeriod ? rangeLabel : `Last 14 days (${day(from)} – ${day(to)})`} · by lead created date</p>
-          <div className="glass-tile mt-4 rounded-xl p-4">
+          <p data-skeleton="text" className="mt-0.5 text-xs text-muted-foreground">{trendIsPeriod ? rangeLabel : `Last 14 days (${day(from)} – ${day(to)})`} · by lead created date</p>
+          <div data-skeleton="block" className="glass-tile mt-4 rounded-xl p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium text-foreground">Leads by bank result</p>
               <p className="flex items-center gap-3 text-2xs text-fg-2">
@@ -395,7 +395,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                   { label: 'Callbacks done', value: calling.callbacks.completed.value, tone: 'slate', hint: `${calling.callbacks.due.value} due` },
                 ]}
               />
-              {prev ? <p className="mt-3 text-xs text-muted-foreground">{calls.failedBeforeProvider.value} attempts failed before dialling.</p> : null}
+              {prev ? <p data-skeleton="text" className="mt-3 text-xs text-muted-foreground">{calls.failedBeforeProvider.value} attempts failed before dialling.</p> : null}
             </SectionCard>
 
             <SectionCard title="All time" description="Latest bank-reported state per application">

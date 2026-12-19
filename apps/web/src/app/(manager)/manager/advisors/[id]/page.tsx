@@ -94,14 +94,14 @@ function Dist({ title, d, icon }: { title: string; d: Distribution; icon: Lucide
       tone="indigo"
       title={title}
       description={
-        <>
+        <span data-skeleton="text">
           As reported by the bank · <span className="tabular-nums">{d.denominator.value}</span>{' '}
           {d.denominator.label}
-        </>
+        </span>
       }
     >
       {d.buckets.length ? (
-        <ul className="grid gap-3 text-sm">
+        <ul data-skeleton="block" className="grid gap-3 text-sm">
           {d.buckets.map((b) => {
             const muted = b.value === AWAITING_BANK_UPDATE || b.value === 'Not reported';
             return (
@@ -256,7 +256,7 @@ export default async function ManagerAdvisorPage({
           title="Bank reasons"
           description={`${row.bankReasons.leadsWithReason.value} of ${row.bankReasons.leadsWithReason.denominator?.value ?? 0} leads with a bank status carry a bank remark or decline reason.`}
         >
-          <ul className="divide-y divide-border-subtle text-sm">
+          <ul data-skeleton="block" className="divide-y divide-border-subtle text-sm">
             {row.bankReasons.top.map((r) => (
               <li
                 key={r.value}

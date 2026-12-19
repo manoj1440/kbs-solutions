@@ -120,12 +120,12 @@ export function StatCard({
       <div className="flex items-start justify-between gap-3">
         <span className={cn('text-ui font-medium', emphasis ? 'text-white/85' : 'text-fg-2')}>{label}</span>
       </div>
-      <div className="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+      <div data-skeleton="text" className="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="truncate text-[28px] leading-9 font-semibold tabular-nums sm:text-[32px] sm:leading-10">{value}</span>
         {delta}
       </div>
-      {hint ? <p className={cn('mt-1 text-xs leading-relaxed', emphasis ? 'text-white/85' : 'text-muted-foreground')}>{hint}</p> : null}
-      {chart ? <div className="mt-3">{chart}</div> : null}
+      {hint ? <p data-skeleton="text" className={cn('mt-1 text-xs leading-relaxed', emphasis ? 'text-white/85' : 'text-muted-foreground')}>{hint}</p> : null}
+      {chart ? <div data-skeleton="block" className="mt-3">{chart}</div> : null}
       {source || href ? (
         <div
           className={cn(
@@ -218,7 +218,7 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-2 rounded-2xl bg-surface-muted px-6 py-10 text-center', className)}>
+    <div data-skeleton="block" className={cn('flex flex-col items-center justify-center gap-2 rounded-2xl bg-surface-muted px-6 py-10 text-center', className)}>
       <span className="mb-1 inline-flex size-12 items-center justify-center rounded-xl bg-surface-muted text-fg-3">
         <Icon className="size-5" aria-hidden="true" />
       </span>
@@ -251,8 +251,8 @@ export function MiniStat({
         <span className={cn('mt-1 size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" />
         {label}
       </span>
-      <span className="mt-1.5 block text-2xl leading-8 font-semibold text-foreground tabular-nums">{value}</span>
-      {hint ? <span className="line-clamp-2 block text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
+      <span data-skeleton="text" className="mt-1.5 block text-2xl leading-8 font-semibold text-foreground tabular-nums">{value}</span>
+      {hint ? <span data-skeleton="text" className="line-clamp-2 block text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
   );
   const cls = cn(

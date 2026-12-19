@@ -83,12 +83,12 @@ function Tile({ label, m, money, tone = 'teal' }: { label: string; m: Metric; mo
         <span className={cn('size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" />
         {label}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
+      <div data-skeleton="text" className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
         <span className="text-2xl font-semibold text-foreground tabular-nums">{m.value}</span>
         {money && m.amountInr !== undefined ? <span className={cn('text-sm font-semibold tabular-nums', TONE[tone].text)}>{formatInr(m.amountInr)}</span> : null}
       </div>
       {m.denominator ? (
-        <div className="mt-2">
+        <div data-skeleton="block" className="mt-2">
           <Meter value={m.value} max={m.denominator.value} tone={tone} className="h-1.5" label={`${label} of ${m.denominator.label}`} />
           <p className="mt-1 text-2xs text-muted-foreground tabular-nums">
             of {m.denominator.value} {m.denominator.label}
@@ -136,7 +136,7 @@ function Bars({ rows, max, tone, empty, emptyIcon }: { rows: { key: string; labe
   if (rows.length === 0) return <EmptyState icon={emptyIcon} title={empty} className="py-6" />;
   const top = Math.max(1, max ?? 0, ...rows.map((r) => r.count));
   return (
-    <ul className="grid gap-3">
+    <ul data-skeleton="block" className="grid gap-3">
       {rows.map((r) => {
         const muted = MUTED.has(r.label);
         return (
@@ -157,7 +157,7 @@ function Bars({ rows, max, tone, empty, emptyIcon }: { rows: { key: string; labe
 
 function DistCard({ title, d }: { title: string; d: Dist }) {
   return (
-    <SectionCard icon={Landmark} tone="indigo" title={title} description={`As reported by the bank · ${d.denominator.value} ${d.denominator.label} · ${d.dateBasis}`}>
+    <SectionCard icon={Landmark} tone="indigo" title={title} description={<span data-skeleton="text">{`As reported by the bank · ${d.denominator.value} ${d.denominator.label} · ${d.dateBasis}`}</span>}>
       <Bars rows={d.buckets.map((b) => ({ key: b.value, label: b.value, count: b.count }))} max={d.denominator.value} tone="indigo" empty="No leads in this population." emptyIcon={Landmark} />
     </SectionCard>
   );
@@ -330,7 +330,7 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
           icon={MessageSquareWarning}
           tone="amber"
           title="Actionable bank reasons"
-          description={`${a.bankReasons.leadsWithReason.value} of ${a.bankReasons.leadsWithReason.denominator?.value ?? 0} leads with a bank status carry a bank remark or decline reason.`}
+          description={<span data-skeleton="text">{`${a.bankReasons.leadsWithReason.value} of ${a.bankReasons.leadsWithReason.denominator?.value ?? 0} leads with a bank status carry a bank remark or decline reason.`}</span>}
         >
           <Bars rows={a.bankReasons.top.map((r) => ({ key: r.value, label: r.value, count: r.count }))} tone="amber" empty="No bank reasons reported." emptyIcon={MessageSquareWarning} />
         </SectionCard>
@@ -346,7 +346,7 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
               Confirmed transfers
               <BadgeIndianRupee className="size-4" aria-hidden="true" />
             </div>
-            <div className="mt-1.5 text-2xl font-semibold tabular-nums">{formatInr(a.payouts.confirmedTransfersInr.amountInr ?? 0)}</div>
+            <div data-skeleton="text" className="mt-1.5 text-2xl font-semibold tabular-nums">{formatInr(a.payouts.confirmedTransfersInr.amountInr ?? 0)}</div>
             <div className="min-h-3 flex-1" />
             <p className="border-t border-white/15 pt-2 text-2xs leading-snug text-stone-100/90">Accounts payment · {a.payouts.confirmedTransfersInr.dateBasis}</p>
           </div>
@@ -382,11 +382,11 @@ export async function OperationsDashboard({
     <>
       <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 shadow-card">
         <Badge variant="secondary">{d.scope}</Badge>
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+        <span data-skeleton="text" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <CalendarRange className="size-3.5" aria-hidden="true" />
           {d.meta.from || d.meta.to ? `${d.meta.from ?? '…'} → ${d.meta.to ?? '…'}` : 'all time'}
         </span>
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+        <span data-skeleton="text" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
           <Clock className="size-3.5" aria-hidden="true" />
           as of {formatDateTime(d.meta.asOf)}
         </span>

@@ -56,7 +56,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               { href: '/admin/audit?tab=sensitive', label: 'Sensitive access', icon: Eye },
             ]}
           />
-          <span className="text-xs text-muted-foreground tabular-nums">{total.toLocaleString('en-IN')} entr{total === 1 ? 'y' : 'ies'} · IST</span>
+          <span data-skeleton="text" className="text-xs text-muted-foreground tabular-nums">{total.toLocaleString('en-IN')} entr{total === 1 ? 'y' : 'ies'} · IST</span>
           <span className="flex-1" />
           {tab === 'actions' ? (
             exportEnabled ? (

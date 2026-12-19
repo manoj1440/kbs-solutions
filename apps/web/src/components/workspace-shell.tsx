@@ -55,6 +55,7 @@ import { type Theme, ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { clientApi } from '@/lib/client-api';
 import { Avatar, humanize } from '@/components/ui/kit';
+import { useResultsLoading } from '@/lib/results-loading';
 import { cn } from '@/lib/utils';
 
 type NavGroup = {
@@ -231,6 +232,7 @@ export function WorkspaceShell({
   );
   const router = useRouter();
   const [refreshing, startRefresh] = useTransition();
+  const results = useResultsLoading();
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const search = useRef<HTMLDialogElement>(null);
@@ -345,7 +347,7 @@ export function WorkspaceShell({
   );
 
   return (
-    <div className="admin-workspace admin-canvas flex min-h-screen text-foreground">
+    <div {...results.handlers} className="admin-workspace admin-canvas flex min-h-screen text-foreground">
       <a href="#admin-content" className="sr-only fixed top-2 left-2 z-50 rounded-lg bg-card p-3 text-sm focus:not-sr-only">
         Skip to content
       </a>
@@ -514,7 +516,10 @@ export function WorkspaceShell({
           </div>
         </header>
         <SessionKeepAlive accessExpiresInSec={session.account?.accessExpiresInSec ?? 900} />
-        <main id="admin-content" tabIndex={-1} className="admin-content mx-auto w-full max-w-[1600px] min-w-0 px-4 pt-1 pb-10 outline-none sm:px-6">
+        <p role="status" className="sr-only">
+          {results.loading ? 'Loading results…' : ''}
+        </p>
+        <main id="admin-content" tabIndex={-1} aria-busy={results.loading} data-results={results.loading ? 'loading' : undefined} className="admin-content mx-auto w-full max-w-[1600px] min-w-0 px-4 pt-1 pb-10 outline-none sm:px-6">
           {children}
         </main>
       </div>

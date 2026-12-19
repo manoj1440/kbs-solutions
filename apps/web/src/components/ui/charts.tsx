@@ -127,7 +127,7 @@ export function MiniBars({
 }) {
   const max = Math.max(...items.map((i) => i.value), 0);
   return (
-    <ul className={cn('grid gap-2.5', className)}>
+    <ul data-skeleton="block" className={cn('grid gap-2.5', className)}>
       {items.map((item, i) => {
         const pct = max ? Math.round((item.value / max) * 100) : 0;
         return (

@@ -32,7 +32,7 @@ export async function TeamOverview({
       icon={Users}
       tone="violet"
       title="Team activity"
-      description={`${formatDateTime(ov.data.range.from)} → ${formatDateTime(ov.data.range.to)} · attempts = call rows; connected = provider-confirmed only.`}
+      description={<span data-skeleton="text">{`${formatDateTime(ov.data.range.from)} → ${formatDateTime(ov.data.range.to)} · attempts = call rows; connected = provider-confirmed only.`}</span>}
       actions={<RangeForm base={base} sp={sp} />}
       flush={rows.length > 0}
     >
@@ -116,7 +116,7 @@ export async function TelecallerActivity({
       <section aria-label="Assigned records" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
         <div className="flex items-center justify-between border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">
           <span className="font-medium text-fg-2">Assigned records</span>
-          <span className="tabular-nums">{total}</span>
+          <span data-skeleton="text" className="tabular-nums">{total}</span>
         </div>
         <div className="min-h-0 flex-1">
           <AssignedRecordsTable rows={records} />
