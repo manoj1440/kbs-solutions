@@ -3,13 +3,13 @@
 import { usePathname, useSearchParams } from 'next/navigation';
 import { type FormEvent, type MouseEvent, useEffect, useState } from 'react';
 
-/** Gives up if a navigation never ends (offline, server gone), so the last results are readable again. */
-const GIVE_UP_MS = 30_000;
+/** Gives up if a navigation never ends (offline, server gone), so the last results are readable again. Longer than the API needs to wake up (about 50 s). */
+const GIVE_UP_MS = 90_000;
 
 /** True when following `target` from `current` (both `path?query`) keeps the page and changes only its query: a filter, tab, period or page. */
 export function changesResultsOnly(target: string, current: string) {
   const [a, b] = [target, current].map((u) => new URL(u, 'http://x'));
-  return a.pathname === b.pathname && a.search !== b.search;
+  return a.pathname === b.pathname && a.searchParams.toString() !== b.searchParams.toString(); // %20 and + are the same query
 }
 
 /**
@@ -31,7 +31,7 @@ export function useResultsLoading() {
   }, [leaving]);
 
   const start = (target: string) => {
-    if (changesResultsOnly(target, window.location.pathname + window.location.search)) setLeaving(current);
+    if (changesResultsOnly(target, current)) setLeaving(current);
   };
 
   return {
