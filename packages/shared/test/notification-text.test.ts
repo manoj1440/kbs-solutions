@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { containsSensitive, misChangeBody, misChangeLine, scrubSensitiveText } from '../src';
+import { containsSensitive, misChangeBody, misChangeLine, bankFieldLabel, scrubSensitiveText } from '../src';
 
 describe('F-701 notification wording (REQ-19 §19.2)', () => {
   it('quotes raw bank values and never claims activation beyond the reported field', () => {
     expect(misChangeLine('finalDecision', 'Approve')).toBe('Final decision = "Approve"');
     expect(misChangeLine('cardActivationStatus', 'TXN ACTIVE - Rs 100')).toBe('Card activation reported as "TXN ACTIVE - Rs 100"');
     expect(misChangeLine('currentStage', '')).toBe('Current stage = not reported');
-    const body = misChangeBody({ kbsRef: 'KBS-L-AAAA1111', batchRef: 'KBS-B-XYZ', batchDate: '22 Sept 2026', changes: [{ field: 'finalDecision', value: 'Approve' }, { field: 'cardActivationStatus', value: 'INACTIVE' }] });
-    expect(body).toBe('Bank MIS updated KBS-L-AAAA1111 (batch KBS-B-XYZ, 22 Sept 2026): Final decision = "Approve"; Card activation reported as "INACTIVE"');
+    const body = misChangeBody({ kbsRef: 'KBS-L-AAAA1111', changes: [{ field: 'finalDecision', value: 'Approve' }, { field: 'cardActivationStatus', value: 'INACTIVE' }] });
+    expect(body).toBe('Bank status updated for KBS-L-AAAA1111: Final decision = "Approve"; Card activation reported as "INACTIVE"');
+    expect(bankFieldLabel('finalDecision')).toBe('Final decision');
+    expect(bankFieldLabel('applicationNo')).toBe('Application no');
     expect(body).not.toMatch(/\bactivated\b|\bapproved\b/);
   });
 });

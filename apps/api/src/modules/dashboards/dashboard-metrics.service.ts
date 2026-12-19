@@ -1,9 +1,10 @@
 import type { DashboardQuery, Distribution, Metric, MetricSource } from '@kbs/shared';
-import { BANK_REMARK_FIELDS, isBlankBankValue } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, BANK_REMARK_FIELDS, isBlankBankValue } from '@kbs/shared';
 import { Injectable } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
+import { seesMisSource } from '../../common/mis-source';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { ConfigService } from '../config/config.service';
 import { bucketOf, totalsOf } from '../payouts/ledger-buckets';
@@ -18,7 +19,7 @@ export const DATE_BASIS = {
   share: 'Share recorded date',
   followUp: 'Follow-up due date',
   lead: 'KBS lead created date',
-  eligible: 'Entitlement eligible date (MIS evidence)',
+  eligible: 'Date the payout became due',
 } as const;
 
 export interface Scope {
@@ -87,12 +88,12 @@ export class DashboardMetricsService {
     return { ...(q.from ? { gte: istStart(q.from) } : {}), ...(q.to ? { lt: new Date(istStart(q.to).getTime() + DAY) } : {}) };
   }
 
-  async compute(scope: Scope, q: DashboardQuery) {
+  async compute(actor: Actor, scope: Scope, q: DashboardQuery) {
     const [calling, advisors] = await Promise.all([this.calling(scope, q), this.advisors(scope, q)]);
-    return { scope: scope.label, calling, advisors, meta: await this.meta(q) };
+    return { scope: scope.label, calling, advisors, meta: await this.meta(q, actor) };
   }
 
-  async meta(q: DashboardQuery) {
+  async meta(q: DashboardQuery, actor: Actor) {
     // per-bank MIS freshness — never a single global "live" status (REQ-16 §16.3)
     const banks = await this.prisma.client.bank.findMany({ where: { active: true }, select: { id: true, code: true, displayName: true } });
     const last = await this.prisma.client.misImportBatch.groupBy({ by: ['bankId'], where: { stage: 'APPLIED' }, _max: { appliedAt: true, uploadedAt: true } });
@@ -101,9 +102,9 @@ export class DashboardMetricsService {
       from: q.from ?? null,
       to: q.to ?? null,
       dateBases: DATE_BASIS,
-      misFreshness: banks.map((b) => ({ bank: b, lastAppliedAt: byBank.get(b.id)?._max.appliedAt?.toISOString() ?? null, lastUploadedAt: byBank.get(b.id)?._max.uploadedAt?.toISOString() ?? null })),
+      misFreshness: (seesMisSource(actor) ? banks : []).map((b) => ({ bank: b, lastAppliedAt: byBank.get(b.id)?._max.appliedAt?.toISOString() ?? null, lastUploadedAt: byBank.get(b.id)?._max.uploadedAt?.toISOString() ?? null })),
       asOf: new Date().toISOString(),
-      note: 'Bank values are the latest accepted MIS only — never live bank status.',
+      note: 'Bank values are as the bank last reported them.',
     };
   }
 
@@ -191,7 +192,7 @@ export class DashboardMetricsService {
       const counts = new Map<string, number>();
       for (const l of leads) {
         const raw = l.statusSnapshot ? l.statusSnapshot[field] : undefined;
-        const key = !l.statusSnapshot ? 'Awaiting MIS' : raw === null || raw === undefined || isBlankBankValue(raw, tokens) ? 'Not reported' : raw.trim();
+        const key = !l.statusSnapshot ? AWAITING_BANK_UPDATE : raw === null || raw === undefined || isBlankBankValue(raw, tokens) ? 'Not reported' : raw.trim();
         counts.set(key, (counts.get(key) ?? 0) + 1);
       }
       return { source: 'BANK_MIS', dateBasis: DATE_BASIS.lead, buckets: [...counts.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || a.value.localeCompare(b.value)), denominator: { label: 'leads', value: total } };
@@ -221,7 +222,7 @@ export class DashboardMetricsService {
       stage: dist('currentStage'),
       decision: dist('finalDecision'),
       activation: dist('cardActivationStatus'),
-      bankReasons: { leadsWithReason: m(withReason, 'BANK_MIS', DATE_BASIS.lead, { label: 'MIS-matched leads', value: matched }), top: [...reasonCounts.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count).slice(0, 10) },
+      bankReasons: { leadsWithReason: m(withReason, 'BANK_MIS', DATE_BASIS.lead, { label: 'leads with a bank status', value: matched }), top: [...reasonCounts.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count).slice(0, 10) },
       payouts: { eligible: pm('eligible'), available: pm('available'), requested: pm('requested'), approvedUnpaid: pm('approvedUnpaid'), onHold: pm('onHold'), paid: pm('paid'), confirmedTransfersInr: m(Number(paidConfirmed._sum.amountInr ?? 0), 'ACCOUNTS_PAYMENT', 'Accounts paid date (all time)', undefined, Number(paidConfirmed._sum.amountInr ?? 0)) },
     };
   }

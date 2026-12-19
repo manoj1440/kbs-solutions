@@ -35,7 +35,7 @@ export interface Metric {
 export interface Distribution {
   source: MetricSource;
   dateBasis: string;
-  /** Raw bank values verbatim, plus 'Not reported' (matched, blank) and 'Awaiting MIS' (never matched). */
+  /** Raw bank values verbatim, plus 'Not reported' (matched, blank) and 'Awaiting bank update' (no bank status yet). */
   buckets: { value: string; count: number }[];
   denominator: { label: string; value: number };
 }

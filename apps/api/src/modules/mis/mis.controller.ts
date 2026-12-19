@@ -53,9 +53,9 @@ export class MisController {
     return this.profiles.acknowledgeValues(id, b.values, b.reason);
   }
 
-  /** F-814: Admin, Manager and Accounts web shells show it; bank names + timestamps only. */
+  /** F-814; Admin only since F-826. */
   @Get('freshness')
-  @RequirePermission('MIS_IMPORT', 'DASHBOARD_MANAGER', 'PAYMENT_QUEUE_READ')
+  @RequirePermission('MIS_IMPORT')
   freshness() {
     return this.imports.freshness();
   }

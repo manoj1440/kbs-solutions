@@ -1,4 +1,4 @@
-import { activationBucket, type AdminTodayResponse, type AdminTrendPoint, type AdminTrendQuery, type AdminTrendResponse, type AdvisorTeamResponse, type CallingRecordsSummary, type DashboardQuery, decisionBucket, isBlankBankValue, LeadListQuery, type LeadStatusRow, maskMobile, PayoutDashboardQuery } from '@kbs/shared';
+import { activationBucket, type AdminTodayResponse, type AdminTrendPoint, type AdminTrendQuery, type AdminTrendResponse, type AdvisorTeamResponse, type CallingRecordsSummary, type DashboardQuery, decisionBucket, AWAITING_BANK_UPDATE, isBlankBankValue, LeadListQuery, type LeadStatusRow, maskMobile, PayoutDashboardQuery } from '@kbs/shared';
 import { Injectable } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
@@ -23,10 +23,10 @@ const istDay = (t: Date) => new Date(t.getTime() + 5.5 * 3_600_000).toISOString(
 
 /**
  * Same loose bank-verbatim buckets as LeadsService.summary / MisImportService.applicationsSummary (F-811):
- * banks write Approve/Approved/APPROVED; 'Awaiting MIS' / 'Not reported' are not bank values.
+ * banks write Approve/Approved/APPROVED; 'Awaiting bank update' / 'Not reported' are not bank values.
  */
 function bizBuckets(advisors: { decision: { buckets: { value: string; count: number }[] }; activation: { buckets: { value: string; count: number }[] } }) {
-  const UNKNOWN = new Set(['Awaiting MIS', 'Not reported']);
+  const UNKNOWN = new Set([AWAITING_BANK_UPDATE, 'Not reported']);
   const biz = { approved: 0, declined: 0, inProcess: 0, activated: 0 };
   for (const b of advisors.decision.buckets) {
     if (UNKNOWN.has(b.value)) continue;
@@ -229,7 +229,7 @@ export class AdminDashboardsService {
 
   async executive(actor: Actor, q: DashboardQuery) {
     this.assertAdmin(actor);
-    const base = await this.metrics.compute(await this.metrics.scope(actor, q), q);
+    const base = await this.metrics.compute(actor, await this.metrics.scope(actor, q), q);
     const [unmatched, conflicts, exceptions, gates] = await Promise.all([
       this.prisma.client.misRow.count({ where: { matchState: 'UNMATCHED', ...(q.bankId ? { batch: { bankId: q.bankId } } : {}) } }),
       this.prisma.client.misRow.count({ where: { matchState: 'CONFLICT', ...(q.bankId ? { batch: { bankId: q.bankId } } : {}) } }),
@@ -243,7 +243,7 @@ export class AdminDashboardsService {
     if (exceptions.length) alerts.push({ kind: 'PAYOUT_EXCEPTIONS', count: exceptions.length, message: `${exceptions.length} open payout exception(s)`, href: '/admin/payouts/liability' });
     if (openGates.length) alerts.push({ kind: 'LAUNCH_GATES_OPEN', count: openGates.length, message: `${openGates.length} launch-gate setting(s) still need a KBS decision`, href: '/admin/config' });
     const neverApplied = base.meta.misFreshness.filter((f) => !f.lastAppliedAt).length;
-    if (neverApplied) alerts.push({ kind: 'BANK_NEVER_APPLIED', count: neverApplied, message: `${neverApplied} active bank(s) have no applied MIS yet — their leads show Awaiting MIS`, href: '/admin/mis' });
+    if (neverApplied) alerts.push({ kind: 'BANK_NEVER_APPLIED', count: neverApplied, message: `${neverApplied} active bank(s) have no applied MIS yet — their leads show Awaiting bank update`, href: '/admin/mis' });
     return { ...base, alerts, launchGates: gates };
   }
 
@@ -261,7 +261,7 @@ export class AdminDashboardsService {
       const c = await this.metrics.calling({ telecallerIds: [u.id], advisorIds: [], label: u.fullName }, q);
       rows.push({ user: u, records: c.records, calls: c.calls, callbacks: c.callbacks, shares: { total: c.shares.total }, outcomes: c.outcomes });
     }
-    return { rows, meta: await this.metrics.meta(q) };
+    return { rows, meta: await this.metrics.meta(q, actor) };
   }
 
   async advisors(actor: Actor, q: DashboardQuery) {
@@ -275,7 +275,7 @@ export class AdminDashboardsService {
       const a = await this.metrics.advisors({ telecallerIds: [], advisorIds: [u.id], label: u.fullName }, q);
       rows.push({ user: u, leads: a.leads, decision: a.decision, activation: a.activation, payouts: a.payouts });
     }
-    return { rows, meta: await this.metrics.meta(q) };
+    return { rows, meta: await this.metrics.meta(q, actor) };
   }
 
   /**
@@ -319,7 +319,7 @@ export class AdminDashboardsService {
         awaitingManagerApproval: awaitingMap.get(u.id) ?? 0,
       });
     }
-    return { scope: scope.label, rows, meta: await this.metrics.meta(q) };
+    return { scope: scope.label, rows, meta: await this.metrics.meta(q, actor) };
   }
 
   async managers(actor: Actor, q: DashboardQuery) {
@@ -328,10 +328,10 @@ export class AdminDashboardsService {
     const rows = [];
     for (const u of managers) {
       const scope = await this.metrics.scope(actor, { ...q, managerId: u.id });
-      const d = await this.metrics.compute(scope, { ...q, managerId: u.id });
+      const d = await this.metrics.compute(actor, scope, { ...q, managerId: u.id });
       rows.push({ user: u, telecallers: scope.telecallerIds?.length ?? 0, advisors: (scope.advisorIds?.length ?? 0) - (scope.selfSellerId ? 1 : 0), calls: { attempts: d.calling.calls.attempts, connected: d.calling.calls.connected }, shares: d.calling.shares.total, leads: d.advisors.leads, payouts: { eligible: d.advisors.payouts.eligible, approvedUnpaid: d.advisors.payouts.approvedUnpaid, paid: d.advisors.payouts.paid } });
     }
-    return { rows, meta: await this.metrics.meta(q) };
+    return { rows, meta: await this.metrics.meta(q, actor) };
   }
 
   /** Bank/card mix: leads, MIS coverage and payout events per bank × card (latest accepted MIS only). */
@@ -353,6 +353,6 @@ export class AdminDashboardsService {
       return { bank: banks.get(t.bankId) ?? { id: t.bankId, code: '?', displayName: '?' }, card: cards.get(t.cardId) ?? { id: t.cardId, name: '?' }, leads: t._count._all, misMatched: m, awaitingMis: t._count._all - m, payoutEligible: tot.eligible, payoutPaid: tot.paid };
     });
     rows.sort((a, b) => b.leads - a.leads || a.bank.displayName.localeCompare(b.bank.displayName));
-    return { rows, meta: { ...(await this.metrics.meta(q)), source: 'KBS leads + latest accepted bank MIS + payout ledger', dateBasis: 'KBS lead created date' } };
+    return { rows, meta: { ...(await this.metrics.meta(q, actor)), source: 'KBS leads + latest accepted bank MIS + payout ledger', dateBasis: 'KBS lead created date' } };
   }
 }

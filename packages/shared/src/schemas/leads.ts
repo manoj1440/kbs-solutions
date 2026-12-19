@@ -63,7 +63,7 @@ export type BankReferenceBody = z.infer<typeof BankReferenceBody>;
 // ── F-408 ──
 export const MIS_FRESHNESS = ['never', 'recent', 'older7d', 'older30d'] as const;
 export const LEAD_SORTS = ['createdAt_desc', 'createdAt_asc', 'lastMatchedAt_desc', 'lastMatchedAt_asc', 'customer_asc'] as const;
-/** Sentinel filter value meaning "never matched to any MIS row" (display 'Awaiting MIS Update'). */
+/** Sentinel filter value meaning "never matched to any MIS row" (display 'Awaiting bank update'). */
 export const FILTER_AWAITING = '__awaiting__';
 /** Sentinel filter value meaning "matched but the bank reported no value" (display 'Not reported'). */
 export const FILTER_NOT_REPORTED = '__not_reported__';
@@ -105,6 +105,7 @@ export interface OperationalEvent {
   detail: string | null;
   provenance: 'KBS_OPERATIONAL';
 }
+/** F-826: `publicRef` and `uploaderRole` are empty, and `batchId` is only a list key, for everyone but the Admin. */
 export interface MisHistoryGroup {
   batchId: string;
   publicRef: string;

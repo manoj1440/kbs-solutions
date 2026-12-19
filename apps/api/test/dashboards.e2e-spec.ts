@@ -98,14 +98,14 @@ describe('F-702 Manager dashboard / F-703 Admin dashboards (DASH-01, DASH-02)', 
     // leads + bank values: raw verbatim, blank → Not reported, unmatched → Awaiting MIS; distinct activation values never merged
     expect(d.advisors.leads).toMatchObject({ created: { value: 4, source: 'KBS_LEADS' }, misMatched: { value: 3, source: 'BANK_MIS', denominator: { value: 4 } }, awaitingMis: { value: 1 } });
     const b = (x: { buckets: { value: string; count: number }[] }) => Object.fromEntries(x.buckets.map((y) => [y.value, y.count]));
-    expect(b(d.advisors.decision)).toEqual({ Approve: 2, Decline: 1, 'Awaiting MIS': 1 });
-    expect(b(d.advisors.activation)).toEqual({ 'V + ACTIVE': 1, 'Not reported': 2, 'Awaiting MIS': 1 });
+    expect(b(d.advisors.decision)).toEqual({ Approve: 2, Decline: 1, 'Awaiting bank update': 1 });
+    expect(b(d.advisors.activation)).toEqual({ 'V + ACTIVE': 1, 'Not reported': 2, 'Awaiting bank update': 1 });
     expect(d.advisors.bankReasons).toMatchObject({ leadsWithReason: { value: 1, denominator: { value: 3 } }, top: [{ value: 'Low bureau score', count: 1 }] });
     // same numbers from raw tables (fixture equality)
     expect(d.calling.calls.connected.value).toBe(await prisma.callAttempt.count({ where: { telecallerUserId: team[0].telecallerId, connectedAt: { not: null } } }));
     expect(d.advisors.leads.created.value).toBe(await prisma.lead.count({ where: { advisorUserId: team[0].advisorId } }));
-    expect(d.meta.misFreshness.find((f: { bank: { code: string } }) => f.bank.code === 'HDFC').lastAppliedAt).not.toBeNull();
-    expect(d.meta.note).toContain('never live bank status');
+    expect(d.meta.misFreshness).toEqual([]); // F-826: upload times are the Admin's
+    expect(d.meta.note).toBe('Bank values are as the bank last reported them.');
   });
 
   it('DASH-02: Manager totals equal Admin totals filtered to that team; team sums equal the organisation', async () => {
@@ -248,9 +248,9 @@ describe('F-702 Manager dashboard / F-703 Admin dashboards (DASH-01, DASH-02)', 
     expect(JSON.parse(JSON.stringify({ leads: row.leads, decision: row.decision, activation: row.activation, payouts: row.payouts }))).toEqual(JSON.parse(JSON.stringify({ leads: one.advisors.leads, decision: one.advisors.decision, activation: one.advisors.activation, payouts: one.advisors.payouts })));
     expect(row.leads).toMatchObject({ created: { value: 4 }, misMatched: { value: 3, denominator: { value: 4 } }, awaitingMis: { value: 1 } });
     const buckets = (d: { buckets: { value: string; count: number }[] }) => Object.fromEntries(d.buckets.map((x) => [x.value, x.count]));
-    expect(buckets(row.decision)).toEqual({ Approve: 2, Decline: 1, 'Awaiting MIS': 1 });
-    expect(buckets(row.activation)).toEqual({ 'V + ACTIVE': 1, 'Not reported': 2, 'Awaiting MIS': 1 });
-    expect(buckets(row.stage)).toEqual({ 'Decisioned Cases': 3, 'Awaiting MIS': 1 });
+    expect(buckets(row.decision)).toEqual({ Approve: 2, Decline: 1, 'Awaiting bank update': 1 });
+    expect(buckets(row.activation)).toEqual({ 'V + ACTIVE': 1, 'Not reported': 2, 'Awaiting bank update': 1 });
+    expect(buckets(row.stage)).toEqual({ 'Decisioned Cases': 3, 'Awaiting bank update': 1 });
     expect(row.awaitingManagerApproval).toBe(0);
     expect(Object.keys(row).filter((k) => /rank|score/i.test(k))).toEqual([]);
     // scope: another team's Advisor is invisible; Admin sees any team; Telecaller is refused

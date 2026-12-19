@@ -104,7 +104,7 @@ export class PaymentsService {
     for (const c of cards.filter((x) => x.state === 'UNDER_REVIEW')) {
       const last = await tx.payoutEntitlementEvent.findFirst({ where: { entitlementId: c.id, toState: 'UNDER_REVIEW' }, orderBy: { at: 'desc' }, select: { batchId: true } });
       // a moment later than the paid event, so it stays the card's latest event
-      await raiseCorrectionAfterPayment(tx, { id: c.id, batchId: last?.batchId ?? c.evidenceBatchId, reason: c.reviewReason ?? 'under review after a bank MIS correction', at: new Date(Date.now() + 1) });
+      await raiseCorrectionAfterPayment(tx, { id: c.id, batchId: last?.batchId ?? c.evidenceBatchId, reason: c.reviewReason ?? 'under review because the bank changed the card status', at: new Date(Date.now() + 1) });
     }
     await tx.outboxEvent.create({ data: { type: 'payouts.request.paid', payload: { requestId: r.id, paymentId, jobId: `payouts.request.paid:${r.id}:${paymentId}` } } });
     return 'PAID';

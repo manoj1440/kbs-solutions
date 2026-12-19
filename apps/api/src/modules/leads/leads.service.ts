@@ -7,6 +7,7 @@ import { CryptoService } from '../../common/crypto/crypto.service';
 import { AppError } from '../../common/errors/app-error';
 import { Paginated } from '../../common/interceptors/response-envelope.interceptor';
 import { holdsShareOnLead } from '../../common/lead-access';
+import { seesMisSource } from '../../common/mis-source';
 import { RequestContextStore } from '../../common/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { PAN_PROVIDER, type PanVerificationProvider } from '../../providers/ports';
@@ -295,7 +296,7 @@ export class LeadsService {
     if (rec) await this.prisma.client.$transaction([this.prisma.client.callingRecord.update({ where: { id: rec.id }, data: { possibleCollision: true } }), this.prisma.client.lead.update({ where: { id: lead.id }, data: { possibleCollision: true } })]);
     await this.notifications.notify({ recipientUserId: parentId, kind: 'LEAD_CREATED', title: 'New lead created', body: `${lead.publicRef} · ${card.name}`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `lead:created:${lead.id}` });
     // REQ-19 §19.1 Advisor: "lead operational confirmation" — a KBS lead, not a bank submission
-    await this.notifications.notify({ recipientUserId: actor.userId, kind: 'LEAD_CREATED', title: 'Lead saved in KBS', body: `${lead.publicRef} · ${card.name}. Bank status appears only after the bank MIS upload.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `lead:created:${lead.id}:advisor` });
+    await this.notifications.notify({ recipientUserId: actor.userId, kind: 'LEAD_CREATED', title: 'Lead saved in KBS', body: `${lead.publicRef} · ${card.name}. The bank status appears here once the bank reports it.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `lead:created:${lead.id}:advisor` });
     RequestContextStore.audit({ entityId: lead.id, after: { publicRef: lead.publicRef, cardId: card.id, bankId: card.bankId, panVerificationStatus: lead.panVerificationStatus, employmentType: lead.employmentType } });
     return this.detail(actor, lead.id);
   }
@@ -336,7 +337,7 @@ export class LeadsService {
     return new Map(xs.map((x) => [`${x.bankId}|${x.misProductCode}`, x.card]));
   }
 
-  private toRow(l: RowSource, crosswalk: Map<string, { id: string; name: string }>, blankTokens: readonly string[]): LeadStatusRow {
+  private toRow(actor: Actor, l: RowSource, crosswalk: Map<string, { id: string; name: string }>, blankTokens: readonly string[]): LeadStatusRow {
     const s = l.statusSnapshot;
     return buildLeadStatusRow({
       id: l.id,
@@ -346,7 +347,7 @@ export class LeadsService {
       bank: l.bank,
       card: l.card,
       createdAt: l.createdAt,
-      snapshot: s ? { ...s, lastMatchedBatchRef: s.lastMatchedBatch.publicRef } : null,
+      snapshot: s ? { ...s, lastMatchedBatchRef: seesMisSource(actor) ? s.lastMatchedBatch.publicRef : null } : null,
       crosswalkedCard: s?.productCode ? (crosswalk.get(`${l.bank.id}|${s.productCode.trim()}`) ?? null) : null,
       bankReference: l.linkages[0] ? { kind: l.linkages[0].referenceKind, value: l.linkages[0].referenceValue, status: l.linkages[0].verificationStatus } : null,
       possibleCollision: l.possibleCollision,
@@ -417,7 +418,7 @@ export class LeadsService {
     }
     const xw = await this.crosswalks(rows);
     const tokens = this.blankTokens();
-    return new Paginated(rows.map((l) => this.toRow(l, xw, tokens)), q.page, q.pageSize, total, { filters: { q: q.q ?? null, bankId: q.bankId ?? null, cardId: q.cardId ?? null, stage: q.stage ?? null, decision: q.decision ?? null, activation: q.activation ?? null, misFreshness: q.misFreshness ?? null, actionable: q.actionable ?? null, sort: q.sort } });
+    return new Paginated(rows.map((l) => this.toRow(actor, l, xw, tokens)), q.page, q.pageSize, total, { filters: { q: q.q ?? null, bankId: q.bankId ?? null, cardId: q.cardId ?? null, stage: q.stage ?? null, decision: q.decision ?? null, activation: q.activation ?? null, misFreshness: q.misFreshness ?? null, actionable: q.actionable ?? null, sort: q.sort } });
   }
 
   /** F-810: scope-aware cumulative counts for the compact leads browser tiles (bank-verbatim values, INV-02). */
@@ -490,7 +491,7 @@ export class LeadsService {
       this.prisma.client.operationalRemark.findMany({ where: { entityType: 'Lead', entityId: id }, orderBy: { at: 'desc' }, include: { author: { select: { id: true, fullName: true } } } }),
       this.prisma.client.payoutEntitlement.findMany({ where: { leadId: id, ...(actor.role === 'ADVISOR' ? { advisorUserId: actor.userId } : actor.role === 'MANAGER' ? { advisorUserId: { in: [...actor.teamUserIds, actor.userId] } } : {}) }, orderBy: { eligibleAt: 'asc' }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { advisorUserId: true, managerApproverUserId: true, id: true, publicRef: true, state: true, paidAt: true, totalAmountInr: true, itemCount: true, approvals: { select: { approverRole: true, decision: true } } } } } } } }),
     ]);
-    const row = this.toRow({ ...l, linkages: current ? [current] : [] }, await this.crosswalks([l]), tokens);
+    const row = this.toRow(actor, { ...l, linkages: current ? [current] : [] }, await this.crosswalks([l]), tokens);
     const s = l.statusSnapshot;
     return {
       ...row,
@@ -518,10 +519,11 @@ export class LeadsService {
         decision: row.decision.display,
         activation: row.activation.display,
         lastMatchedAt: row.lastMatchedAt,
-        lastMatchedBatchRef: s?.lastMatchedBatch.publicRef ?? null,
+        lastMatchedBatchRef: seesMisSource(actor) ? (s?.lastMatchedBatch.publicRef ?? null) : null,
         firstMatchedAt: s?.firstMatchedAt.toISOString() ?? null,
         finalDecisionDate: s?.finalDecisionDate?.toISOString() ?? null,
-        raw: s ? Object.fromEntries(Object.entries(s.rawLatest as Record<string, string>)) : null,
+        /** the uploaded row, column by column: Admin only (F-826); the named fields below carry the status for everyone */
+        raw: s && seesMisSource(actor) ? Object.fromEntries(Object.entries(s.rawLatest as Record<string, string>)) : null,
       },
       /** Section C: grouped bank remarks and Bank/KYC information (REQ-14 §14.5). */
       bankRemarks: bankRemarkFields(s, tokens),
@@ -547,7 +549,7 @@ export class LeadsService {
     const ev: OperationalEvent[] = [{ id: `created-${l.id}`, at: l.createdAt.toISOString(), kind: 'LEAD_CREATED', label: 'Lead created in KBS', detail: null, provenance: 'KBS_OPERATIONAL' }];
     for (const i of l.linkInitiations) ev.push({ id: i.id, at: i.at.toISOString(), kind: i.action === 'SHARED' ? 'LINK_SHARED' : 'LINK_OPENED', label: i.action === 'SHARED' ? 'Application link shared' : 'Application link opened', detail: `link v${i.linkVersion}`, provenance: 'KBS_OPERATIONAL' });
     const asc = [...l.linkages].sort((a, b) => a.at.getTime() - b.at.getTime());
-    asc.forEach((x, n) => ev.push({ id: x.id, at: x.at.toISOString(), kind: n === 0 ? 'BANK_REFERENCE_ENTERED' : 'BANK_REFERENCE_CORRECTED', label: n === 0 ? 'Bank application reference entered' : 'Bank application reference corrected', detail: `${x.referenceKind} ${x.referenceValue} (${x.source.toLowerCase().replace(/_/g, ' ')})`, provenance: 'KBS_OPERATIONAL' }));
+    asc.forEach((x, n) => ev.push({ id: x.id, at: x.at.toISOString(), kind: n === 0 ? 'BANK_REFERENCE_ENTERED' : 'BANK_REFERENCE_CORRECTED', label: n === 0 ? 'Bank application reference entered' : 'Bank application reference corrected', detail: `${x.referenceKind} ${x.referenceValue} (${x.source === 'MIS_RESOLVED_BY_ADMIN' ? 'confirmed by KBS' : x.source.toLowerCase().replace(/_/g, ' ')})`, provenance: 'KBS_OPERATIONAL' }));
     for (const sh of l.shareActions) ev.push({ id: sh.id, at: sh.at.toISOString(), kind: 'SHARE_SENT', label: `${sh.kind.toLowerCase().replace(/_/g, ' ')} shared to ${sh.targetMobileMasked}`, detail: `handoff ${sh.handoffResult.toLowerCase()} · delivery ${sh.deliveryStatus.toLowerCase()}`, provenance: 'KBS_OPERATIONAL' });
     for (const t of followUps) ev.push({ id: `task-${t.id}`, at: t.createdAt.toISOString(), kind: 'FOLLOW_UP_TASK', label: `Follow-up task: ${t.text}`, detail: `owner ${t.owner.fullName} · due ${formatDateTime(t.dueAt)}${t.doneAt ? ' · done' : ''}`, provenance: 'KBS_OPERATIONAL' });
     for (const r of remarks) ev.push({ id: `remark-${r.id}`, at: r.at.toISOString(), kind: 'OPERATIONAL_REMARK', label: `Operational remark by ${r.author.fullName}`, detail: r.text, provenance: 'KBS_OPERATIONAL' });
@@ -576,7 +578,7 @@ export class LeadsService {
     const value = body.referenceValue.trim(); // ends only — case and leading zeros preserved (REQ-13 §13.5)
     if (!value) throw new AppError('VALIDATION_FAILED', 'Reference cannot be blank.');
     const current = l.linkages[0] ?? null;
-    if (current && current.verificationStatus === 'VERIFIED_BY_MIS_MATCH' && actor.role !== 'ADMIN') throw new AppError('CONFLICT', 'This reference was verified by the bank MIS and can only be changed by the Admin review flow.');
+    if (current && current.verificationStatus === 'VERIFIED_BY_MIS_MATCH' && actor.role !== 'ADMIN') throw new AppError('CONFLICT', 'This reference was verified by the bank and can only be changed by the Admin review flow.');
     const clash = await this.prisma.client.bankApplicationLinkage.findUnique({ where: { bankId_referenceKind_referenceValue: { bankId: l.bankId, referenceKind: body.referenceKind, referenceValue: value } } });
     if (clash && clash.leadId !== id) throw new AppError('CONFLICT', 'This reference is already linked to another lead; contact Admin.');
     // A21: a Telecaller's calling interest may already carry this reference — one bank application belongs to one record

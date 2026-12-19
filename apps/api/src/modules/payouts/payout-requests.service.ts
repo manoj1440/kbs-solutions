@@ -5,6 +5,7 @@ import { Injectable } from '@nestjs/common';
 import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
 import { Paginated } from '../../common/interceptors/response-envelope.interceptor';
+import { payoutEvidence, seesMisSource, withoutBatchRefs } from '../../common/mis-source';
 import { RequestContextStore } from '../../common/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { ConfigService } from '../config/config.service';
@@ -114,7 +115,7 @@ export class PayoutRequestsService {
         payableUnderRule: e.rule ? { name: e.rule.name, version: e.ruleVersion } : null,
         amountInr: actor.role === 'ADVISOR' ? 0 : Number(e.amountInr), // the Advisor sees totals only, never a per-card amount
         eligibleAt: e.eligibleAt.toISOString(),
-        evidence: { batchRef: e.evidenceBatch.publicRef, uploadedAt: e.evidenceBatch.uploadedAt.toISOString() },
+        evidence: payoutEvidence(actor, e),
         request: req ? { id: req.id, publicRef: req.publicRef, state: req.state, submittedAt: req.submittedAt.toISOString() } : null,
         reviewReason: e.reviewReason,
       };
@@ -243,20 +244,20 @@ export class PayoutRequestsService {
         // F-824: OWN = the requester's own lead; REFERRAL = their share on a lead of an Advisor who joined with their code
         kind: i.entitlement.kind,
         sourceAdvisor: i.entitlement.kind === 'REFERRAL' ? i.entitlement.lead.advisor : null,
-        warnings: [...(i.entitlement.state === 'UNDER_REVIEW' ? ['Entitlement is under review after an MIS correction'] : []), ...(i.entitlement.reviewReason ? [i.entitlement.reviewReason] : [])],
+        warnings: [...(i.entitlement.state === 'UNDER_REVIEW' ? ['Under review: the bank changed the card status'] : []), ...(i.entitlement.reviewReason ? [i.entitlement.reviewReason] : [])],
         lead: i.entitlement.lead,
         bank: i.entitlement.bank,
         card: i.entitlement.card.name,
         triggerField: i.entitlement.rule?.triggerField ?? 'cardActivationStatus',
         triggerFieldValue: i.entitlement.triggerFieldValue,
         rule: i.entitlement.rule ? { name: i.entitlement.rule.name, version: i.entitlement.ruleVersion } : null,
-        evidence: { batchRef: i.entitlement.evidenceBatch.publicRef, uploadedAt: i.entitlement.evidenceBatch.uploadedAt.toISOString() },
+        evidence: payoutEvidence(actor, i.entitlement),
         eligibleAt: i.entitlement.eligibleAt.toISOString(),
         // same lead AND same kind: the card's own payout and the referral share on it are two different payables (F-824), not a repeat
         priorRequests: prior.filter((p) => p.entitlement.leadId === i.entitlement.leadId && p.entitlement.kind === i.entitlement.kind).map((p) => ({ id: p.request.id, publicRef: p.request.publicRef, state: p.request.state, submittedAt: p.request.submittedAt.toISOString() })),
       })),
       ...(await this.paymentSection(r, actor)),
-      snapshot: r.snapshot,
+      snapshot: seesMisSource(actor) ? r.snapshot : withoutBatchRefs(r.snapshot),
     };
   }
 
@@ -358,7 +359,7 @@ export class PayoutRequestsService {
       // an MIS correction after submission puts items UNDER_REVIEW: approving would send unpayable events to Accounts
       if (body.decision === 'APPROVED') {
         const notReserved = await tx.payoutEntitlement.count({ where: { id: { in: entitlementIds }, state: { not: 'RESERVED' } } });
-        if (notReserved) throw new AppError('PAYOUT_STATE_INVALID', `${notReserved} card event(s) in ${r.publicRef} are under review after a bank MIS correction. Reject the request with a reason (the Advisor can request the rest again) or wait for the next MIS.`);
+        if (notReserved) throw new AppError('PAYOUT_STATE_INVALID', `${notReserved} card event(s) in ${r.publicRef} are under review because the bank changed the card status. Reject the request with a reason (the Advisor can request the rest again) or wait for the next bank update.`);
       }
       const stillPending = async (data: { state?: 'REJECTED' | 'APPROVED'; totalAmountInr?: number }) => {
         const n = await tx.payoutRequest.updateMany({ where: { id, state: 'PENDING_APPROVALS' }, data });

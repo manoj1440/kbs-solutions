@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { bankValueDisplay, isBlankBankValue, misStatusField } from '../src/display';
 
 describe('bankValueDisplay (INV-02, REQ-13 §13.6)', () => {
-  it('MIS-04: never matched → Awaiting MIS Update', () => {
-    expect(bankValueDisplay(null, false)).toBe('Awaiting MIS Update');
-    expect(bankValueDisplay('Approve', false)).toBe('Awaiting MIS Update');
+  it('MIS-04: never matched → Awaiting bank update', () => {
+    expect(bankValueDisplay(null, false)).toBe('Awaiting bank update');
+    expect(bankValueDisplay('Approve', false)).toBe('Awaiting bank update');
   });
   it('MIS-03: matched but #N/A / blank → Not reported', () => {
     expect(bankValueDisplay('#N/A', true)).toBe('Not reported');
@@ -29,7 +29,7 @@ describe('bankValueDisplay (INV-02, REQ-13 §13.6)', () => {
     const f = misStatusField('Approve', true, '2026-09-22T00:00:00Z', 'KBS-B-ABCDEFGH');
     expect(f).toMatchObject({ value: 'Approve', provenance: 'BANK_MIS', display: 'Approve', batchRef: 'KBS-B-ABCDEFGH' });
     const g = misStatusField(null, false, null, null);
-    expect(g.display).toBe('Awaiting MIS Update');
+    expect(g.display).toBe('Awaiting bank update');
     expect(g.asOf).toBeNull();
   });
 });

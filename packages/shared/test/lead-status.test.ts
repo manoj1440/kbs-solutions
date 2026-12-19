@@ -26,10 +26,10 @@ const snap = (over: Record<string, unknown>) => ({
 });
 
 describe('F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4)', () => {
-  it('never matched → all three fields Awaiting MIS Update, no bank dates or references', () => {
+  it('never matched → all three fields Awaiting bank update, no bank dates or references', () => {
     const r = buildLeadStatusRow(base);
     expect(r).toMatchSnapshot();
-    expect([r.stage.display, r.decision.display, r.activation.display]).toEqual(['Awaiting MIS Update', 'Awaiting MIS Update', 'Awaiting MIS Update']);
+    expect([r.stage.display, r.decision.display, r.activation.display]).toEqual(['Awaiting bank update', 'Awaiting bank update', 'Awaiting bank update']);
     expect(r.bankCreationDate).toEqual({ value: null, source: null, provenance: 'BANK_MIS' });
     expect(r.customer.mobileMasked).toBe('+91••••••3210');
     expect(r.actions).toEqual(['OPEN_DETAILS', 'ENTER_BANK_REFERENCE', 'SHARE_APPLICATION_LINK']);
@@ -63,13 +63,13 @@ describe('F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4)', () => {
   });
 
   it('§14.5: remarks preview takes the first non-blank grouped reason field and truncates; detail lists every field', () => {
-    expect(remarksPreview(snap({ dropoffReason: '#N/A', declineCode: 'D12', reason: 'x' }))).toBe('DECLINE_CODE: D12');
+    expect(remarksPreview(snap({ dropoffReason: '#N/A', declineCode: 'D12', reason: 'x' }))).toBe('Decline code: D12');
     expect(remarksPreview(snap({ reason: 'a'.repeat(80) }))).toBe(`Reason: ${'a'.repeat(59)}…`);
     expect(remarksPreview(snap({}))).toBeNull();
     expect(remarksPreview(null)).toBeNull();
     const d = bankRemarkFields(snap({ declineType: 'Policy', vkycStatus: '' }));
-    expect(d.remarks.find((f) => f.field === 'declineType')).toEqual({ field: 'declineType', label: 'Decline Type', raw: 'Policy', display: 'Policy' });
+    expect(d.remarks.find((f) => f.field === 'declineType')).toEqual({ field: 'declineType', label: 'Decline type', raw: 'Policy', display: 'Policy' });
     expect(d.kyc.find((f) => f.field === 'vkycStatus')?.display).toBe('Not reported');
-    expect(bankRemarkFields(null).kyc[0]?.display).toBe('Awaiting MIS Update');
+    expect(bankRemarkFields(null).kyc[0]?.display).toBe('Awaiting bank update');
   });
 });

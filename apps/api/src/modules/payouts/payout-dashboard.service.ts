@@ -108,7 +108,7 @@ export class PayoutDashboardService {
       approvals: { pendingCount: pending.length, pendingAmountInr: pending.reduce((a, r) => a + Number(r.totalAmountInr), 0), awaitingManager, awaitingAdmin, aging },
       missingProof,
       exceptions: { total: exceptions.length, byKind, items: exceptions.slice(0, 100) },
-      meta: { dateBasis: q.dateBasis, from: q.from ?? null, to: q.to ?? null, staleDays: this.staleDays(), scope: advisors ? { advisorCount: advisors.length } : 'ALL', asOf: new Date().toISOString(), source: 'KBS payout ledger (entitlements from applied bank MIS; payments recorded by Accounts)' },
+      meta: { dateBasis: q.dateBasis, from: q.from ?? null, to: q.to ?? null, staleDays: this.staleDays(), scope: advisors ? { advisorCount: advisors.length } : 'ALL', asOf: new Date().toISOString(), source: 'KBS payout ledger (card events and payments recorded by Accounts)' },
     };
   }
 
@@ -159,11 +159,11 @@ export class PayoutDashboardService {
     const reqRefs = new Map((await this.prisma.client.payoutRequest.findMany({ where: { id: { in: corrections.map((c) => c.entitlement.currentRequestId).filter((x): x is string => Boolean(x)) } }, select: { id: true, publicRef: true, state: true } })).map((r) => [r.id, r]));
     for (const c of corrections) {
       if (done.has(`MIS_CORRECTION_AFTER_PAYMENT:${c.id}`)) continue;
-      out.push({ kind: 'MIS_CORRECTION_AFTER_PAYMENT', subjectId: c.id, request: c.entitlement.currentRequestId ? (reqRefs.get(c.entitlement.currentRequestId) ?? null) : null, advisor: c.entitlement.advisor, amountInr: Number(c.entitlement.amountInr), detail: c.reason ?? 'Bank MIS changed after payment', raisedAt: c.at.toISOString(), acknowledgeable: true, resolvedVia: null });
+      out.push({ kind: 'MIS_CORRECTION_AFTER_PAYMENT', subjectId: c.id, request: c.entitlement.currentRequestId ? (reqRefs.get(c.entitlement.currentRequestId) ?? null) : null, advisor: c.entitlement.advisor, amountInr: Number(c.entitlement.amountInr), detail: c.reason ?? 'The bank changed the card status after payment', raisedAt: c.at.toISOString(), acknowledgeable: true, resolvedVia: null });
     }
     // entitlement moved UNDER_REVIEW while inside an open request (MIS correction before payment)
     for (const e of await this.prisma.client.payoutEntitlement.findMany({ where: { state: 'UNDER_REVIEW', ...who, ...(bankId ? { bankId } : {}), requestItems: { some: { active: true, request: { state: { notIn: [...TERMINAL, 'PAID'] as never[] } } } } }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { id: true, publicRef: true, state: true } } } } } }))
-      out.push({ kind: 'UNDER_REVIEW_IN_REQUEST', subjectId: e.id, request: e.requestItems[0]?.request ?? null, advisor: e.advisor, amountInr: Number(e.amountInr), detail: e.reviewReason ?? 'Bank MIS no longer reports the trigger value', raisedAt: e.updatedAt.toISOString(), acknowledgeable: false, resolvedVia: 'Wait for the next MIS batch, or Admin cancels the request if nothing was transferred' });
+      out.push({ kind: 'UNDER_REVIEW_IN_REQUEST', subjectId: e.id, request: e.requestItems[0]?.request ?? null, advisor: e.advisor, amountInr: Number(e.amountInr), detail: e.reviewReason ?? 'The bank no longer reports the card as activated', raisedAt: e.updatedAt.toISOString(), acknowledgeable: false, resolvedVia: 'Wait for the next bank update, or Admin cancels the request if nothing was transferred' });
     return out.sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
   }
 

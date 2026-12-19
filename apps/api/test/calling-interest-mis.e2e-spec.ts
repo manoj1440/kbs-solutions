@@ -85,6 +85,9 @@ describe('A21 Telecaller interest → bank application number → MIS status', (
     expect(target.body.data).toMatchObject({ entityType: 'CallingRecord' }); // opens the record screen with its Applications
     const list = await api().get('/api/v1/calling/interests').set(auth(tc.accessToken)).expect(200);
     expect(list.body.data.find((i: { id: string }) => i.id === interestId)).toMatchObject({ stage: 'APPROVED', reference: { verified: true }, bankStatus: { provenance: 'BANK_MIS', finalDecision: 'Approved' } });
+    // F-826: the Telecaller reads the bank's status, never the upload behind it
+    expect(note).toMatchObject({ title: 'Bank status updated', body: expect.stringMatching(/Final decision: Approved.*\.$/) });
+    for (const path of ['/calling/interests', '/calling/me/performance', '/notifications']) expect(JSON.stringify((await api().get(`/api/v1${path}`).set(auth(tc.accessToken)).expect(200)).body)).not.toMatch(/\bmis\b|KBS-M-/i);
     // verified → the Telecaller can no longer change it
     await api().post(`/api/v1/calling/interests/${interestId}/bank-reference`).set(auth(tc.accessToken)).set('idempotency-key', idem()).send({ referenceKind: 'APPLICATION_NO', referenceValue: 'AU-9' }).expect(409);
   });

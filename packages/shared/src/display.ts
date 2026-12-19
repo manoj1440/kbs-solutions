@@ -3,7 +3,8 @@ import { Provenance } from './enums';
 /** Tokens a bank may put in a cell that mean "no value" (REQ-13 §13.6; configurable via mis.blankValueTokens). */
 export const DEFAULT_BLANK_TOKENS = ['', '#N/A', 'N/A', 'NA', '-', '#REF!', 'NULL'] as const;
 
-export const AWAITING_MIS_UPDATE = 'Awaiting MIS Update';
+/** F-826: how the status arrives is the Admin's business, so every role reads the same plain words. */
+export const AWAITING_BANK_UPDATE = 'Awaiting bank update';
 export const NOT_REPORTED = 'Not reported';
 
 export function isBlankBankValue(
@@ -17,7 +18,7 @@ export function isBlankBankValue(
 
 /**
  * The single display rule for bank-reported values (INV-02, REQ-13 §13.6, REQ-14).
- * - never matched to any accepted MIS row → 'Awaiting MIS Update'
+ * - never matched to any accepted MIS row → 'Awaiting bank update'
  * - matched but the cell is blank / #N/A → 'Not reported'
  * - otherwise the exact raw text
  */
@@ -26,7 +27,7 @@ export function bankValueDisplay(
   matched: boolean,
   blankTokens: readonly string[] = DEFAULT_BLANK_TOKENS,
 ): string {
-  if (!matched) return AWAITING_MIS_UPDATE;
+  if (!matched) return AWAITING_BANK_UPDATE;
   if (isBlankBankValue(raw, blankTokens)) return NOT_REPORTED;
   return (raw as string).trim();
 }
@@ -40,7 +41,7 @@ export interface StatusField {
   provenance: Provenance;
   /** ISO timestamp of the fact this value reflects (e.g. lastMatchedAt for MIS). */
   asOf: string | null;
-  /** Public reference of the source batch when provenance is BANK_MIS. */
+  /** Public reference of the source batch when provenance is BANK_MIS; null for everyone but the Admin (F-826). */
   batchRef: string | null;
   /** Human display string computed by bankValueDisplay / operational label. */
   display: string;

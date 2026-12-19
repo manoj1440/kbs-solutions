@@ -65,7 +65,7 @@ export class InterestsService {
     if (!i || (actor.role !== 'ADMIN' && i.telecallerUserId !== actor.userId)) throw AppError.notFound('Interest');
     const value = body.referenceValue.trim(); // ends only — case and leading zeros preserved (REQ-13 §13.5)
     if (!value) throw new AppError('VALIDATION_FAILED', 'Reference cannot be blank.');
-    if (i.bankReferenceVerified && actor.role !== 'ADMIN') throw new AppError('CONFLICT', 'This reference was verified by the bank MIS and can only be changed by the Admin.');
+    if (i.bankReferenceVerified && actor.role !== 'ADMIN') throw new AppError('CONFLICT', 'This reference was verified by the bank and can only be changed by the Admin.');
     if (i.bankReferenceKind === body.referenceKind && i.bankReferenceValue === value) return this.get(actor, id);
     const bankId = i.card.bankId;
     const [otherInterest, lead] = await Promise.all([

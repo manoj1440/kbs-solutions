@@ -180,7 +180,7 @@ describe('F-603 payout requests + reservation / F-604 dual approval (PAY-02, PAY
     const ok = await entitlement(adv1Id, 'APP-611');
     const corrected = await entitlement(adv1Id, 'APP-612');
     const req = (await api().post('/api/v1/payouts/requests').set(auth(adv1Token)).set('idempotency-key', idem()).send({ entitlementIds: [ok.id, corrected.id] }).expect(201)).body.data;
-    await prisma.payoutEntitlement.update({ where: { id: corrected.id }, data: { state: 'UNDER_REVIEW', reviewReason: 'MIS now reports cardActivationStatus = "INACTIVE"' } });
+    await prisma.payoutEntitlement.update({ where: { id: corrected.id }, data: { state: 'UNDER_REVIEW', reviewReason: 'Bank now reports card activation = "INACTIVE"' } });
     const refused = await api().post(`/api/v1/payouts/requests/${req.id}/approvals`).set(auth(managerToken)).set('idempotency-key', idem()).send({ decision: 'APPROVED' }).expect(409);
     expect(refused.body.error.message).toContain('under review');
     expect(await prisma.payoutApproval.count({ where: { requestId: req.id } })).toBe(0);

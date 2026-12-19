@@ -122,9 +122,8 @@ describe('F-503 preview / F-504 matching + resolution / F-505 apply (MIS-02…MI
     await expect(prisma.$executeRawUnsafe(`UPDATE "BankStatusSnapshot" SET "finalDecision" = 'Approve' WHERE "leadId" = '${leads.A}'`)).rejects.toThrow(/INV-01/);
     await expect(prisma.$executeRawUnsafe(`DELETE FROM "BankStatusHistory" WHERE "leadId" = '${leads.A}'`)).rejects.toThrow(/INV-01/);
     expect((await prisma.bankStatusSnapshot.findUniqueOrThrow({ where: { leadId: leads.A as string } })).finalDecision).toBe('Approved');
-    // NOTIF-01 (F-701): first match → MIS_MATCHED naming raw field = value and the batch; only owning Advisor, their Manager, Admin
+    // NOTIF-01 (F-701): first match → MIS_MATCHED naming field = value, never the upload (F-826); only owning Advisor, their Manager, Admin
     const matched = await prisma.notification.findMany({ where: { kind: 'MIS_MATCHED' } });
-    const batchRef = (await prisma.misImportBatch.findUniqueOrThrow({ where: { id } })).publicRef;
     expect(new Set(matched.map((n) => (n.deepLink as { entityId: string }).entityId))).toEqual(new Set([leads.A, leads.C, leads.D]));
     const nA = matched.filter((n) => (n.deepLink as { entityId: string }).entityId === leads.A);
     const leadA = await prisma.lead.findUniqueOrThrow({ where: { id: leads.A as string } });
@@ -132,7 +131,7 @@ describe('F-503 preview / F-504 matching + resolution / F-505 apply (MIS-02…MI
     const adminUser = await prisma.user.findFirstOrThrow({ where: { role: 'ADMIN' } });
     const allowed = new Set([leadA.advisorUserId, adminUser.id, ...(parentA?.parent.role === 'MANAGER' ? [parentA.parent.id] : [])]);
     expect(new Set(nA.map((n) => n.recipientUserId))).toEqual(allowed);
-    expect(nA[0].body).toContain(`batch ${batchRef}`);
+    expect(nA[0].title + nA[0].body).not.toMatch(/\bmis\b|batch|KBS-M-/i);
     expect(nA[0].body).toContain('Final decision = "Approved"');
     expect(nA[0].body).not.toContain('Card activation'); // a blank (#N/A) activation is not a change and is not claimed
     expect(nA[0].body).not.toMatch(/\bactivated\b/i);
@@ -247,7 +246,7 @@ describe('F-503 preview / F-504 matching + resolution / F-505 apply (MIS-02…MI
     expect(sum.values.activations).toContain('INACTIVE');
   });
 
-  it('F-814: /mis/freshness lists every active bank with its last applied import; Manager + Accounts may read, Telecaller may not', async () => {
+  it('F-814: /mis/freshness lists every active bank with its last applied import; Admin only (F-826)', async () => {
     const res = (await api().get('/api/v1/mis/freshness').set(auth(adminToken)).expect(200)).body.data;
     const hdfc = res.banks.find((b: { bankCode: string }) => b.bankCode === 'HDFC');
     const last = await prisma.misImportBatch.aggregate({ where: { bankId: hdfcId, stage: 'APPLIED' }, _max: { appliedAt: true } });
@@ -255,9 +254,9 @@ describe('F-503 preview / F-504 matching + resolution / F-505 apply (MIS-02…MI
     expect(res.banks.length).toBe(await prisma.bank.count({ where: { active: true } }));
     expect(res.banks.some((b: { lastAppliedAt: string | null }) => b.lastAppliedAt === null)).toBe(true); // never-imported banks stay explicit
     const { manager, telecallerMobile } = await setupManagerAndTelecaller(app, prisma, '814');
-    await api().get('/api/v1/mis/freshness').set(auth(manager.accessToken)).expect(200);
+    await api().get('/api/v1/mis/freshness').set(auth(manager.accessToken)).expect(403);
     const accounts = await prisma.user.create({ data: { publicRef: makePublicRef(RefPrefix.USER), mobile: '+919555999814', role: 'ACCOUNTS', status: 'ACTIVE', fullName: 'Accounts 814' } });
-    await api().get('/api/v1/mis/freshness').set(auth((await loginAs(app, prisma, accounts.mobile)).accessToken)).expect(200);
+    await api().get('/api/v1/mis/freshness').set(auth((await loginAs(app, prisma, accounts.mobile)).accessToken)).expect(403);
     await api().get('/api/v1/mis/freshness').set(auth((await loginAs(app, prisma, telecallerMobile)).accessToken)).expect(403);
   });
 });

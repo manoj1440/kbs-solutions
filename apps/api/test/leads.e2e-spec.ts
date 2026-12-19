@@ -95,7 +95,7 @@ describe('F-406 lead creation / F-407 link + bank reference (FOS-03/04/05)', () 
     expect((row.data as { panLast4: string }).panLast4).toBe('234K');
   });
 
-  it('FOS-03/FOS-04: full draft → idempotent submit → lead with all fields, no bank status ("Awaiting MIS Update"); double submit = one lead', async () => {
+  it('FOS-03/FOS-04: full draft → idempotent submit → lead with all fields, no bank status ("Awaiting bank update"); double submit = one lead', async () => {
     const t = auth(advToken);
     const id = await fullDraft(advToken);
     const view = (await api().get(`/api/v1/leads/drafts/${id}`).set(t).expect(200)).body.data;
@@ -108,7 +108,7 @@ describe('F-406 lead creation / F-407 link + bank reference (FOS-03/04/05)', () 
     const lead = s1.body.data;
     expect(lead.kbsRef).toMatch(/^KBS-L-/);
     lead.publicRef = lead.kbsRef;
-    expect(lead).toMatchObject({ customer: { name: 'Ramesh Customer', mobileMasked: '+91••••••2233' }, customerPanMasked: '••••••234K', panVerificationStatus: 'VERIFIED', pincode: '302001', city: 'Jaipur', state: 'Rajasthan', employmentType: 'SALARIED', annualIncomeItr: 850000.5, stage: { display: 'Awaiting MIS Update', value: null, provenance: 'BANK_MIS', asOf: null }, decision: { display: 'Awaiting MIS Update' }, activation: { display: 'Awaiting MIS Update' }, bankCreationDate: { value: null, source: null }, remarksPreview: null, lastMatchedAt: null, matched: false, actions: ['OPEN_DETAILS', 'ENTER_BANK_REFERENCE', 'SHARE_APPLICATION_LINK'], bankStatus: { matched: false, provenance: 'NONE' } });
+    expect(lead).toMatchObject({ customer: { name: 'Ramesh Customer', mobileMasked: '+91••••••2233' }, customerPanMasked: '••••••234K', panVerificationStatus: 'VERIFIED', pincode: '302001', city: 'Jaipur', state: 'Rajasthan', employmentType: 'SALARIED', annualIncomeItr: 850000.5, stage: { display: 'Awaiting bank update', value: null, provenance: 'BANK_MIS', asOf: null }, decision: { display: 'Awaiting bank update' }, activation: { display: 'Awaiting bank update' }, bankCreationDate: { value: null, source: null }, remarksPreview: null, lastMatchedAt: null, matched: false, actions: ['OPEN_DETAILS', 'ENTER_BANK_REFERENCE', 'SHARE_APPLICATION_LINK'], bankStatus: { matched: false, provenance: 'NONE' } });
     expect(lead.bankReference).toMatchObject({ value: null, label: 'Bank application reference not yet available' });
     expect(lead.declarations).toMatchObject({ accepted: ['D1', 'D2'], versions: { D1: '1', D2: '1' } });
     const row = await prisma.lead.findUniqueOrThrow({ where: { id: lead.id } });
@@ -199,7 +199,7 @@ describe('F-406 lead creation / F-407 link + bank reference (FOS-03/04/05)', () 
     expect(detail.body.data.linkActivity.map((a: { action: string }) => a.action)).toEqual(['OPENED', 'SHARED']);
     expect(detail.body.data.linkActivity[0].provenance).toBe('KBS_OPERATIONAL');
     expect(detail.body.data.shares).toHaveLength(1);
-    expect(detail.body.data.stage.display).toBe('Awaiting MIS Update'); // FOS-04
+    expect(detail.body.data.stage.display).toBe('Awaiting bank update'); // FOS-04
     expect(await prisma.bankStatusSnapshot.count()).toBe(0);
     expect(JSON.stringify(detail.body).toLowerCase()).not.toContain('application submitted');
   });

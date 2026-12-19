@@ -1,10 +1,11 @@
 import { MIS_APPLY_SET_LOCAL, withMisApplyContext } from '@kbs/db';
-import { formatDate, isBlankBankValue, maskName, MIS_DATE_FIELDS, MIS_NOTIFY_FIELD_LABEL, misChangeBody, MIS_PII_FIELDS, MIS_STATUS_FIELDS, MIS_TEXT_FIELDS, type MisResolveBody } from '@kbs/shared';
+import { isBlankBankValue, maskName, MIS_DATE_FIELDS, MIS_NOTIFY_FIELD_LABEL, misChangeBody, MIS_PII_FIELDS, MIS_STATUS_FIELDS, MIS_TEXT_FIELDS, type MisResolveBody } from '@kbs/shared';
 import { Injectable, Logger } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
 import { holdsShareOnLead } from '../../common/lead-access';
+import { seesMisSource } from '../../common/mis-source';
 import { RequestContextStore } from '../../common/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { ConfigService } from '../config/config.service';
@@ -345,17 +346,16 @@ export class MisPipelineService {
     // post-apply: outbox events only when something actually changed (MIS-08)
     if (changedLeads.size) {
       await this.prisma.client.outboxEvent.createMany({ data: [...changedLeads.entries()].map(([leadId, changedFields]) => ({ type: 'mis.lead.changed', payload: { leadId, batchId, changedFields, jobId: `mis.lead.changed:${batchId}:${leadId}` } })) });
-      // F-701 / REQ-19 §19.2: cite the raw fields that changed, their raw values and the accepted batch; Advisor, their Manager and Admin only
-      const batchDate = formatDate(batch.uploadedAt);
+      // F-701 / REQ-19 §19.2: cite the fields that changed and their raw values, never the upload (F-826); Advisor, their Manager and Admin only
       for (const [leadId, changedFields] of changedLeads) {
         const lead = await this.prisma.client.lead.findUniqueOrThrow({ where: { id: leadId }, select: { publicRef: true, statusSnapshot: true } });
         const snapValues = (lead.statusSnapshot ?? {}) as unknown as Record<string, string | null>;
         const fields = changedFields.filter((f) => f in MIS_NOTIFY_FIELD_LABEL);
         const changes = (fields.length ? fields : changedFields.filter((f) => (MIS_STATUS_FIELDS as readonly string[]).includes(f))).map((f) => ({ field: f, value: snapValues[f] ?? null }));
         const firstMatch = isFirstMatch(leadId);
-        const body = misChangeBody({ kbsRef: lead.publicRef, batchRef: batch.publicRef, batchDate, changes, firstMatch });
+        const body = misChangeBody({ kbsRef: lead.publicRef, changes });
         const who = await this.notifications.leadAudience(leadId);
-        await this.notifications.notifyMany([who.advisorUserId, who.managerUserId, who.adminUserId], { kind: firstMatch ? 'MIS_MATCHED' : 'MIS_CHANGED', title: firstMatch ? 'Matched in bank MIS' : 'Bank MIS updated', body, deepLink: { entityType: 'Lead', entityId: leadId }, sourceRef: { batchId, fields: changes.map((c) => c.field) }, dedupeKey: `mis.lead.changed:${leadId}:${batchId}` });
+        await this.notifications.notifyMany([who.advisorUserId, who.managerUserId, who.adminUserId], { kind: firstMatch ? 'MIS_MATCHED' : 'MIS_CHANGED', title: 'Bank status updated', body, deepLink: { entityType: 'Lead', entityId: leadId }, sourceRef: { batchId, fields: changes.map((c) => c.field) }, dedupeKey: `mis.lead.changed:${leadId}:${batchId}` });
       }
       if (reviewEntitlements.length) await this.prisma.client.outboxEvent.createMany({ data: reviewEntitlements.map((entitlementId) => ({ type: 'payouts.review', payload: { entitlementId, batchId, jobId: `payouts.review:${batchId}:${entitlementId}` } })) });
     }
@@ -417,7 +417,7 @@ export class MisPipelineService {
     if (changed.length) {
       const i = await this.prisma.client.callingInterest.findUniqueOrThrow({ where: { id: interestId }, select: { telecallerUserId: true, callingRecordId: true, callingRecord: { select: { fullName: true } }, bankStatus: true } });
       const parts = changed.filter((f) => f !== 'applicationNo').map((f) => `${MIS_NOTIFY_FIELD_LABEL[f as keyof typeof MIS_NOTIFY_FIELD_LABEL] ?? f}: ${(i.bankStatus as Record<string, unknown> | null)?.[f] ?? ''}`);
-      await this.notifications.notify({ recipientUserId: i.telecallerUserId, kind: 'MIS_CHANGED', title: 'Bank MIS updated', body: `${i.callingRecord.fullName} — ${parts.join(', ') || 'matched in bank MIS'} (MIS ${batch.publicRef}).`, deepLink: { entityType: 'CallingRecord', entityId: i.callingRecordId } /* the record screen shows its Applications */, sourceRef: { batchId: batch.id, fields: changed }, dedupeKey: `mis.interest.changed:${interestId}:${batch.id}` });
+      await this.notifications.notify({ recipientUserId: i.telecallerUserId, kind: 'MIS_CHANGED', title: 'Bank status updated', body: `${i.callingRecord.fullName} — ${parts.join(', ') || 'the bank has the application'}.`, deepLink: { entityType: 'CallingRecord', entityId: i.callingRecordId } /* the record screen shows its Applications */, sourceRef: { batchId: batch.id, fields: changed }, dedupeKey: `mis.interest.changed:${interestId}:${batch.id}` });
     }
     return changed.length > 0 ? 'changed' : 'same';
   }
@@ -435,6 +435,11 @@ export class MisPipelineService {
       g.changes.push({ field: r.field, oldValue: r.oldValue, newValue: r.newValue, changeKind: r.changeKind, reportedEventDate: r.reportedEventDate?.toISOString() ?? null });
       groups.set(r.batchId, g);
     }
-    return [...groups.values()];
+    if (seesMisSource(actor)) return [...groups.values()];
+    // F-826: others read how the status changed and when, not the upload behind it; repeats and gaps in a file are not changes
+    return [...groups.values()]
+      .map((g) => ({ ...g, changes: g.changes.filter((c) => c.changeKind === 'SET' || c.changeKind === 'CHANGED') }))
+      .filter((g) => g.changes.length)
+      .map((g, i, all) => ({ ...g, batchId: String(all.length - i), publicRef: '', uploaderRole: '' }));
   }
 }

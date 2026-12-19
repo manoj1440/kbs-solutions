@@ -1,6 +1,6 @@
 /**
- * F-701 / REQ-19 §19.2, REQ-14 §14.6 — wording for MIS notifications. Cites the raw field that changed, the raw value
- * and the batch; never says "approved" or "activated" on its own — the bank's words are quoted verbatim.
+ * F-701 / REQ-19 §19.2, REQ-14 §14.6 — wording for bank status notifications. Cites the field that changed and the raw
+ * value; never says "approved" or "activated" on its own — the bank's words are quoted verbatim.
  */
 export const MIS_NOTIFY_FIELD_LABEL: Record<string, string> = {
   currentStage: 'Current stage',
@@ -25,9 +25,13 @@ export function misChangeLine(field: string, raw: string | null | undefined): st
   return `${MIS_NOTIFY_FIELD_LABEL[field] ?? field} = ${value}`;
 }
 
-/** "Bank MIS updated (batch KBS-B-…, 22 Sep 2026): Final decision = "Approve"; Card activation reported as "INACTIVE"" */
-export function misChangeBody(input: { kbsRef: string; batchRef: string; batchDate: string; changes: { field: string; value: string | null }[]; firstMatch?: boolean }): string {
-  const lines = input.changes.map((c) => misChangeLine(c.field, c.value));
-  const head = input.firstMatch ? `${input.kbsRef} matched in bank MIS (batch ${input.batchRef}, ${input.batchDate})` : `Bank MIS updated ${input.kbsRef} (batch ${input.batchRef}, ${input.batchDate})`;
-  return lines.length ? `${head}: ${lines.join('; ')}` : head;
+/** Bank status field → label; an unlisted field is split into words (`applicationNo` → "Application no"). */
+export function bankFieldLabel(field: string): string {
+  return MIS_NOTIFY_FIELD_LABEL[field] ?? field.replace(/([A-Z])/g, (c) => ` ${c.toLowerCase()}`).replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** "Bank status updated for KBS-L-…: Final decision = "Approve"; Card activation reported as "INACTIVE"" (F-826: never says how it arrived). */
+export function misChangeBody(input: { kbsRef: string; changes: { field: string; value: string | null }[] }): string {
+  const head = `Bank status updated for ${input.kbsRef}`;
+  return input.changes.length ? `${head}: ${input.changes.map((c) => misChangeLine(c.field, c.value)).join('; ')}` : head;
 }

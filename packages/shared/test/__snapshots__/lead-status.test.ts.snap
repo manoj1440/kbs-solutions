@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4) > never matched → all three fields Awaiting MIS Update, no bank dates or references 1`] = `
+exports[`F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4) > never matched → all three fields Awaiting bank update, no bank dates or references 1`] = `
 {
   "actions": [
     "OPEN_DETAILS",
@@ -10,7 +10,7 @@ exports[`F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4) > never matched �
   "activation": {
     "asOf": null,
     "batchRef": null,
-    "display": "Awaiting MIS Update",
+    "display": "Awaiting bank update",
     "provenance": "BANK_MIS",
     "raw": null,
     "value": null,
@@ -41,7 +41,7 @@ exports[`F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4) > never matched �
   "decision": {
     "asOf": null,
     "batchRef": null,
-    "display": "Awaiting MIS Update",
+    "display": "Awaiting bank update",
     "provenance": "BANK_MIS",
     "raw": null,
     "value": null,
@@ -56,7 +56,7 @@ exports[`F-506 LeadStatusRow shaping (REQ-14 §14.2–§14.4) > never matched �
   "stage": {
     "asOf": null,
     "batchRef": null,
-    "display": "Awaiting MIS Update",
+    "display": "Awaiting bank update",
     "provenance": "BANK_MIS",
     "raw": null,
     "value": null,

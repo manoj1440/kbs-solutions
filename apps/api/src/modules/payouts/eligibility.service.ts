@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
 import { Paginated } from '../../common/interceptors/response-envelope.interceptor';
+import { payoutEvidence, seesMisSource } from '../../common/mis-source';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { ConfigService } from '../config/config.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -120,7 +121,7 @@ export class PayoutEligibilityService {
       if (card.state !== 'UNDER_REVIEW') return;
       // still an active item of a request → back to RESERVED, or that request could never be approved or paid
       const inRequest = await tx.payoutRequestItem.findFirst({ where: { entitlementId, active: true }, select: { id: true } });
-      await this.setState(tx, card, inRequest ? 'RESERVED' : 'ELIGIBLE_AVAILABLE', `MIS again reports card activation "${value}"`, batchId);
+      await this.setState(tx, card, inRequest ? 'RESERVED' : 'ELIGIBLE_AVAILABLE', `Bank again reports card activation "${value}"`, batchId);
     });
   }
 
@@ -168,7 +169,7 @@ export class PayoutEligibilityService {
     const reviewed: string[] = [];
     for (const { id } of ents) {
       const raised = await this.withCard(id, async (tx, card) => {
-        const reason = `MIS now reports cardActivationStatus = ${current === null ? '(blank)' : `"${current}"`} (was "${card.triggerFieldValue}")`;
+        const reason = `Bank now reports card activation = ${current === null ? '(blank)' : `"${current}"`} (was "${card.triggerFieldValue}")`;
         if (card.state === 'PAID') {
           const last = await tx.payoutEntitlementEvent.findFirst({ where: { entitlementId: id }, orderBy: { at: 'desc' } });
           // identical re-import: exception already raised for this exact correction (MIS-08)
@@ -245,7 +246,7 @@ export class PayoutEligibilityService {
         sourceAdvisor: e.kind === 'REFERRAL' ? e.lead.advisor : null,
         bank: e.bank,
         card: e.card.name,
-        evidence: { batchRef: e.evidenceBatch.publicRef, uploadedAt: e.evidenceBatch.uploadedAt.toISOString() },
+        evidence: payoutEvidence(actor, e),
         reviewReason: e.reviewReason,
         currentRequestId: e.currentRequestId,
         createdAt: e.createdAt.toISOString(),
@@ -262,6 +263,7 @@ export class PayoutEligibilityService {
     if (!e) throw AppError.notFound('Entitlement');
     const ok = actor.role === 'ADMIN' || actor.role === 'ACCOUNTS' || e.advisorUserId === actor.userId || (actor.role === 'MANAGER' && actor.teamUserIds.includes(e.advisorUserId));
     if (!ok) throw AppError.notFound('Entitlement');
-    return this.prisma.client.payoutEntitlementEvent.findMany({ where: { entitlementId: id }, orderBy: { at: 'asc' } });
+    const events = await this.prisma.client.payoutEntitlementEvent.findMany({ where: { entitlementId: id }, orderBy: { at: 'asc' } });
+    return seesMisSource(actor) ? events : events.map((ev) => ({ ...ev, batchId: null }));
   }
 }

@@ -67,11 +67,11 @@ describe('F-408 My Leads search / filters / detail sections / MIS history (FOS-0
     expect(old.decision.display).toBe('Approve');
     expect(old.activation.display).toBe('INACTIVE'); // Approve + INACTIVE coexist (REQ-14 §14.4)
     expect(old.lastMatchedAt).toBeTruthy();
-    expect(old.remarksPreview).toBe('Decline Type: Policy');
+    expect(old.remarksPreview).toBe('Decline type: Policy');
     expect(old.bankApplicationNo).toBe('APP-101');
     expect(old.bankCreationDate).toMatchObject({ source: 'Creation Date' });
     const noref = r.body.data.find((x: { id: string }) => x.id === ids.noref);
-    expect([noref.stage.display, noref.decision.display, noref.activation.display]).toEqual(['Awaiting MIS Update', 'Awaiting MIS Update', 'Awaiting MIS Update']);
+    expect([noref.stage.display, noref.decision.display, noref.activation.display]).toEqual(['Awaiting bank update', 'Awaiting bank update', 'Awaiting bank update']);
     expect(noref.lastMatchedAt).toBeNull();
     expect(JSON.stringify(r.body)).not.toContain('Ramesh Other');
     // other advisor cannot open it
@@ -126,20 +126,24 @@ describe('F-408 My Leads search / filters / detail sections / MIS history (FOS-0
     expect(d.operationalEvents.map((e: { kind: string }) => e.kind)).toEqual(['BANK_REFERENCE_ENTERED', 'LEAD_CREATED']);
     expect(d.operationalEvents.every((e: { provenance: string }) => e.provenance === 'KBS_OPERATIONAL')).toBe(true);
     expect(d.bankStatus).toMatchObject({ matched: true, stage: 'Decisioned Cases and Card setup completed', decision: 'Approve', activation: 'INACTIVE' });
-    expect(d.bankStatus.raw['Card Activation Staus']).toBe('INACTIVE');
-    expect(d.bankRemarks.remarks.find((f: { field: string }) => f.field === 'declineType')).toMatchObject({ label: 'Decline Type', raw: 'Policy', display: 'Policy' });
+    expect(d.bankStatus.raw).toBeNull(); // F-826: the uploaded row is the Admin's
+    const forAdmin = (await api().get(`/api/v1/leads/${ids.old}`).set(auth(adminToken)).expect(200)).body.data;
+    expect(forAdmin.bankStatus.raw['Card Activation Staus']).toBe('INACTIVE');
+    expect(d.bankRemarks.remarks.find((f: { field: string }) => f.field === 'declineType')).toMatchObject({ label: 'Decline type', raw: 'Policy', display: 'Policy' });
     expect(d.bankRemarks.remarks.find((f: { field: string }) => f.field === 'declineCode').display).toBe('Not reported');
-    expect(d.bankRemarks.kyc.find((f: { field: string }) => f.field === 'kycStatus')).toMatchObject({ label: 'KYC Status', display: 'Completed' });
+    expect(d.bankRemarks.kyc.find((f: { field: string }) => f.field === 'kycStatus')).toMatchObject({ label: 'KYC status', display: 'Completed' });
     expect(d.actions).toEqual(['OPEN_DETAILS', 'SHARE_APPLICATION_LINK']); // reference verified by MIS match → no "enter reference"
     const h = (await api().get(`/api/v1/leads/${ids.old}/mis-history`).set(t).expect(200)).body.data;
     expect(h).toHaveLength(1);
-    expect(h[0].publicRef).toMatch(/^KBS-M-/);
+    expect(h[0]).toMatchObject({ publicRef: '', uploaderRole: '' });
+    const hAdmin = (await api().get(`/api/v1/leads/${ids.old}/mis-history`).set(auth(adminToken)).expect(200)).body.data;
+    expect(hAdmin[0].publicRef).toMatch(/^KBS-M-/);
     const act = h[0].changes.find((c: { field: string }) => c.field === 'cardActivationStatus');
     expect(act).toMatchObject({ oldValue: null, newValue: 'INACTIVE', changeKind: 'SET' });
     // never-matched lead: sections say so, no history
     const n = (await api().get(`/api/v1/leads/${ids.noref}`).set(t).expect(200)).body.data;
     expect(n.bankStatus.raw).toBeNull();
-    expect(n.bankRemarks.kyc[0].display).toBe('Awaiting MIS Update');
+    expect(n.bankRemarks.kyc[0].display).toBe('Awaiting bank update');
     expect((await api().get(`/api/v1/leads/${ids.noref}/mis-history`).set(t).expect(200)).body.data).toEqual([]);
   });
 

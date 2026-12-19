@@ -1,15 +1,15 @@
-import { AWAITING_MIS_UPDATE, NOT_REPORTED } from './display';
+import { AWAITING_BANK_UPDATE, NOT_REPORTED } from './display';
 import type { StatusField } from './display';
 
 /**
  * F-803 (REQ-20 §20.2): one tone + label vocabulary for web and mobile badges. Tone only groups visually — the text is
- * always rendered, and "Awaiting MIS Update" / "Not reported" stay neutral so they are never mistaken for a bank value.
+ * always rendered, and "Awaiting bank update" / "Not reported" stay neutral so they are never mistaken for a bank value.
  */
 export type StatusTone = 'success' | 'destructive' | 'warning' | 'info' | 'unknown' | 'secondary';
 export type StatusKind = 'stage' | 'decision' | 'activation';
 
 export function statusTone(kind: StatusKind, field: StatusField): StatusTone {
-  if (!field.value || field.display === AWAITING_MIS_UPDATE || field.display === NOT_REPORTED) return 'unknown';
+  if (!field.value || field.display === AWAITING_BANK_UPDATE || field.display === NOT_REPORTED) return 'unknown';
   const v = field.value.toUpperCase();
   if (kind === 'decision') {
     const b = decisionBucket(v); // banks write Approve / Approved / APPROVED
@@ -52,4 +52,4 @@ export function payoutStateLabel(state: string): string {
   return state.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 }
 
-export const PROVENANCE_LABEL = { BANK_MIS: 'Bank MIS', KBS_OPERATIONAL: 'KBS activity', KBS_PAYMENT: 'Accounts payment' } as const;
+export const PROVENANCE_LABEL = { BANK_MIS: 'Bank', KBS_OPERATIONAL: 'KBS activity', KBS_PAYMENT: 'Accounts payment' } as const;

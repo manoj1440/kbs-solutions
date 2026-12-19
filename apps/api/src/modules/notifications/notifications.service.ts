@@ -6,6 +6,7 @@ import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
 import { Paginated } from '../../common/interceptors/response-envelope.interceptor';
 import { holdsShareOnLead } from '../../common/lead-access';
+import { seesMisSource } from '../../common/mis-source';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { PUSH_PROVIDER, type PushProvider } from '../../providers/ports';
 
@@ -72,7 +73,9 @@ export class NotificationsService {
       this.prisma.client.notification.count({ where }),
       this.prisma.client.notification.count({ where: { recipientUserId: actor.userId, readAt: null } }),
     ]);
-    return new Paginated(rows, q.page, q.pageSize, total, { unread });
+    // F-826: `sourceRef` / `dedupeKey` name the upload behind a bank status message; only the Admin's copy keeps them
+    const visible = seesMisSource(actor) ? rows : rows.map((r) => ({ ...r, sourceRef: null, dedupeKey: '' }));
+    return new Paginated(visible, q.page, q.pageSize, total, { unread });
   }
 
   async unreadCount(actor: Actor) {

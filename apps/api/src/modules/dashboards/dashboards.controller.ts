@@ -19,7 +19,7 @@ export class DashboardsController {
   @RequirePermission('DASHBOARD_MANAGER')
   async manager(@CurrentActor() actor: Actor, @Query() raw: unknown) {
     const q = DashboardQuery.parse(raw);
-    return this.metrics.compute(await this.metrics.scope(actor, q), q);
+    return this.metrics.compute(actor, await this.metrics.scope(actor, q), q);
   }
 
   /** F-315 Manager Advisor drill-down (Manager own team; Admin may pass managerId). */

@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { AppError } from '../../common/errors/app-error';
+import { seesMisSource } from '../../common/mis-source';
 import { RequestContextStore } from '../../common/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { visibleBankName } from '../catalogue/default-bank';
@@ -125,7 +126,7 @@ export class PendingActionsService {
         const owner = r.owner === 'ADVISOR' ? { userId: l.advisor.id, name: l.advisor.fullName, role: 'ADVISOR' as const } : r.owner === 'MANAGER' ? { userId: l.advisor.reportingAsChild[0]?.parent.id ?? null, name: l.advisor.reportingAsChild[0]?.parent.fullName ?? null, role: 'MANAGER' as const } : { userId: null, name: null, role: 'BANK' as const };
         if (actor.role === 'ADVISOR' && owner.role === 'MANAGER') continue;
         out.push({
-          id: `mis:${l.id}:${r.field}`,
+          id: `bank:${l.id}:${r.field}`,
           leadId: l.id,
           leadRef: l.publicRef,
           customer: l.customerFullName,
@@ -133,7 +134,7 @@ export class PendingActionsService {
           issuer: visibleBankName(l.bank),
           owner,
           whatToDo: r.owner ? r.label : `Bank reported: ${v.trim()}`,
-          source: { type: 'MIS_FIELD', field: r.field, batchRef: s.lastMatchedBatch.publicRef, bankText: v.trim() },
+          source: { type: 'MIS_FIELD', field: r.field, batchRef: seesMisSource(actor) ? s.lastMatchedBatch.publicRef : null, bankText: v.trim() },
           date: s.lastMatchedAt.toISOString(),
           cta: r.owner ? (r.cta ?? 'OPEN_LEAD') : null,
           doneAt: null,

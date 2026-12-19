@@ -1,4 +1,4 @@
-import { DEFAULT_BLANK_TOKENS, isBlankBankValue, misStatusField, type StatusField } from './display';
+import { AWAITING_BANK_UPDATE, DEFAULT_BLANK_TOKENS, isBlankBankValue, misStatusField, type StatusField } from './display';
 import { Provenance } from './enums';
 import { maskMobile } from './mask';
 
@@ -8,28 +8,28 @@ import { maskMobile } from './mask';
  * There is deliberately no "progress"/"timeline" concept here (REQ-14 §14.1, VIEW-02).
  */
 
-/** Bank reason / remark fields in display order, with the bank's own column names (HDFC) as labels (REQ-14 §14.5). */
+/** Bank reason / remark fields in display order, in plain words; the Admin reads the bank's own column names in the raw row (REQ-14 §14.5, F-826). */
 export const BANK_REMARK_FIELDS = [
-  { field: 'dropoffReason', label: 'DROPOFF_REASON' },
-  { field: 'declineCode', label: 'DECLINE_CODE' },
-  { field: 'declineDescription', label: 'DECLINE_DESCRIPTION' },
-  { field: 'declineDescription2', label: 'Decline Descreption' },
-  { field: 'declineType', label: 'Decline Type' },
+  { field: 'dropoffReason', label: 'Drop-off reason' },
+  { field: 'declineCode', label: 'Decline code' },
+  { field: 'declineDescription', label: 'Decline description' },
+  { field: 'declineDescription2', label: 'Decline description 2' },
+  { field: 'declineType', label: 'Decline type' },
   { field: 'reason', label: 'Reason' },
 ] as const;
 
 /** Bank / KYC information fields (REQ-14 §14.5) shown in the detailed section, never editable. */
 export const BANK_KYC_FIELDS = [
-  { field: 'curableFlag', label: 'CURABLE_FLAG' },
-  { field: 'kycStatus', label: 'KYC Status' },
-  { field: 'vkycStatus', label: 'VKYC_STATUS' },
-  { field: 'bkycStatus', label: 'BKYC Status' },
-  { field: 'kycSuccessNr', label: 'KYC Success/NR' },
-  { field: 'idcomStatus', label: 'IDCOM_STATUS' },
-  { field: 'ipaStatus', label: 'IPA_STATUS' },
-  { field: 'dapFinalFlag', label: 'DAP_FINAL_FLAG' },
-  { field: 'vkycConsentDate', label: 'VKYC_CONSENT_DATE' },
-  { field: 'vkycExpiryDate', label: 'VKYC_EXPIRY_DATE' },
+  { field: 'curableFlag', label: 'Curable flag' },
+  { field: 'kycStatus', label: 'KYC status' },
+  { field: 'vkycStatus', label: 'Video KYC status' },
+  { field: 'bkycStatus', label: 'Biometric KYC status' },
+  { field: 'kycSuccessNr', label: 'KYC success/NR' },
+  { field: 'idcomStatus', label: 'IDCOM status' },
+  { field: 'ipaStatus', label: 'IPA status' },
+  { field: 'dapFinalFlag', label: 'DAP final flag' },
+  { field: 'vkycConsentDate', label: 'Video KYC consent date' },
+  { field: 'vkycExpiryDate', label: 'Video KYC expiry date' },
 ] as const;
 
 export const REMARKS_PREVIEW_MAX = 60;
@@ -116,7 +116,7 @@ export function bankRemarkFields(snapshot: SnapshotLike | null, blankTokens: rea
     defs.map(({ field, label }) => {
       const v = snapshot?.[field];
       const raw = v instanceof Date ? v.toISOString() : typeof v === 'string' ? v : null;
-      return { field, label, raw, display: snapshot ? (raw !== null && !isBlankBankValue(raw, blankTokens) ? raw.trim() : 'Not reported') : 'Awaiting MIS Update' };
+      return { field, label, raw, display: snapshot ? (raw !== null && !isBlankBankValue(raw, blankTokens) ? raw.trim() : 'Not reported') : AWAITING_BANK_UPDATE };
     });
   return { remarks: pick(BANK_REMARK_FIELDS), kyc: pick(BANK_KYC_FIELDS) };
 }
