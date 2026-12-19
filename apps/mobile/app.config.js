@@ -7,6 +7,7 @@ module.exports = ({ config }) => ({
   ...config,
   plugins: [
     ...(config.plugins ?? []),
+    './plugins/with-network-timeouts',
     ['expo-build-properties', { android: { usesCleartextTraffic: process.env.APP_VARIANT === 'device' } }],
   ],
 });
