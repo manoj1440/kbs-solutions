@@ -2,6 +2,7 @@ import { CALL_LIVE_WINDOW_MINUTES, type CallAttemptView, maskMobile, type Record
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
+import { callFailureText, recordingFailureText } from '../../common/call-failure';
 import { AppError } from '../../common/errors/app-error';
 import { RequestContextStore } from '../../common/request-context';
 import { ENV, type Env } from '../../config/env';
@@ -35,7 +36,7 @@ export class CallsService {
   /** Idempotent per (actor, Idempotency-Key): the interceptor replays; this also guards against the same key hitting twice concurrently. */
   async initiate(actor: Actor, callingRecordId: string, idempotencyKey: string): Promise<CallAttemptView> {
     const existing = await this.prisma.client.callAttempt.findUnique({ where: { idempotencyKey }, include: { recording: true } });
-    if (existing) return this.view(existing);
+    if (existing) return this.view(actor, existing);
 
     const r = await this.prisma.client.callingRecord.findUnique({ where: { id: callingRecordId } });
     if (!r) throw AppError.notFound('Record');
@@ -67,14 +68,14 @@ export class CallsService {
     });
     await this.audit.sensitiveAccess({ entityType: 'CallingRecord', entityId: callingRecordId, field: 'MOBILE', purpose: 'CALL_INITIATE' });
     RequestContextStore.audit({ entityId: attempt.id, after: { callingRecordId, providerState: updated.providerState, providerCallId: updated.providerCallId, failureReason: updated.failureReason } });
-    return this.view(updated);
+    return this.view(actor, updated);
   }
 
   async get(actor: Actor, id: string): Promise<CallAttemptView> {
     const a = await this.prisma.client.callAttempt.findUnique({ where: { id }, include: { recording: true, callingRecord: { select: { assignedTelecallerUserId: true } } } });
     if (!a) throw AppError.notFound('Call');
     this.assertScope(actor, a.telecallerUserId, a.callingRecord.assignedTelecallerUserId);
-    return this.view(a);
+    return this.view(actor, a);
   }
 
   private assertScope(actor: Actor, telecallerUserId: string, assignedTelecallerUserId: string | null) {
@@ -184,19 +185,19 @@ export class CallsService {
     const rows = await this.prisma.client.callAttempt.findMany({ where: { callingRecordId }, orderBy: { initiatedAt: 'desc' }, include: { recording: true } });
     // scope is the record, not each attempt: after a reassignment the new Telecaller sees the earlier attempts too (REQ-08 §8.3)
     const assignee = r.assignedTelecallerUserId;
-    if (actor.role === 'ADMIN') return rows.map((a) => this.view(a));
+    if (actor.role === 'ADMIN') return rows.map((a) => this.view(actor, a));
     if (actor.role === 'MANAGER') {
       const inTeam = (assignee !== null && actor.teamUserIds.includes(assignee)) || rows.some((a) => actor.teamUserIds.includes(a.telecallerUserId));
       if (!inTeam) throw AppError.notFound('Record');
-      return rows.map((a) => this.view(a));
+      return rows.map((a) => this.view(actor, a));
     }
-    if (assignee === actor.userId) return rows.map((a) => this.view(a));
+    if (assignee === actor.userId) return rows.map((a) => this.view(actor, a));
     const own = rows.filter((a) => a.telecallerUserId === actor.userId);
     if (own.length === 0) throw AppError.notFound('Record');
-    return own.map((a) => this.view(a));
+    return own.map((a) => this.view(actor, a));
   }
 
-  private view(a: { id: string; callingRecordId: string; providerKey: string; providerCallId: string | null; targetMobileMasked: string; initiatedAt: Date; providerState: CallAttemptView['providerState']; connectedAt: Date | null; endedAt: Date | null; durationSec: number | null; failureReason: string | null; recording: { status: RecordingStatusValue; durationSec: number | null; failureReason: string | null } | null }): CallAttemptView {
+  private view(actor: Actor, a: { id: string; callingRecordId: string; providerKey: string; providerCallId: string | null; targetMobileMasked: string; initiatedAt: Date; providerState: CallAttemptView['providerState']; connectedAt: Date | null; endedAt: Date | null; durationSec: number | null; failureReason: string | null; recording: { status: RecordingStatusValue; durationSec: number | null; failureReason: string | null } | null }): CallAttemptView {
     return {
       id: a.id,
       callingRecordId: a.callingRecordId,
@@ -208,8 +209,8 @@ export class CallsService {
       connectedAt: a.connectedAt?.toISOString() ?? null,
       endedAt: a.endedAt?.toISOString() ?? null,
       durationSec: a.durationSec,
-      failureReason: a.failureReason,
-      recording: a.recording ? { status: a.recording.status, durationSec: a.recording.durationSec, failureReason: a.recording.failureReason } : null,
+      failureReason: callFailureText(actor, a.failureReason),
+      recording: a.recording ? { status: a.recording.status, durationSec: a.recording.durationSec, failureReason: recordingFailureText(actor, a.recording.failureReason) } : null,
       retryAfter: a.providerState === 'FAILED' ? new Date(a.initiatedAt.getTime() + RETRY_AFTER_MS).toISOString() : null,
       disclosureText: this.config.getString('compliance.recordingDisclosureText'),
     };

@@ -81,7 +81,7 @@ describe('F-309 calls / F-310 outcomes (CALL-01/02/04, CUST-04)', () => {
     const attempt = await prisma.callAttempt.findFirstOrThrow({ where: { callingRecordId: rec1 } });
     await api().post('/api/v1/webhooks/telephony/mock').send({ events: [{ providerCallId: attempt.providerCallId, type: 'RECORDING_FAILED', reason: 'storage error' }] }).expect(200);
     const failed = await api().get(`/api/v1/calls/${attempt.id}`).set(auth(tcToken)).expect(200);
-    expect(failed.body.data.recording).toMatchObject({ status: 'FAILED', failureReason: 'storage error' });
+    expect(failed.body.data.recording).toMatchObject({ status: 'FAILED', failureReason: 'The recording could not be saved.' });
     await api().get(`/api/v1/calls/${attempt.id}/recording-url`).set(auth(team.manager.accessToken)).expect(409);
     await api().post('/api/v1/webhooks/telephony/mock').send({ events: [{ providerCallId: attempt.providerCallId, type: 'RECORDING_AVAILABLE', recordingRef: 'rec-123', durationSec: 60 }] }).expect(200);
     const avail = await api().get(`/api/v1/calls/${attempt.id}`).set(auth(tcToken)).expect(200);
@@ -99,7 +99,13 @@ describe('F-309 calls / F-310 outcomes (CALL-01/02/04, CUST-04)', () => {
 
   it('provider failure → FAILED with reason, safe retry after 5 s; suppressed record refused', async () => {
     const f = await api().post('/api/v1/calls').set(auth(tcToken)).set('idempotency-key', idem()).send({ callingRecordId: recFail }).expect(201);
-    expect(f.body.data).toMatchObject({ providerState: 'FAILED', failureReason: 'MOCK_FAILURE' });
+    // the provider's own text can name hosts and settings: only the Admin reads it (call, customer and team views)
+    expect(f.body.data).toMatchObject({ providerState: 'FAILED', failureReason: expect.stringMatching(/^The call could not be connected/) });
+    const raw = await api().get(`/api/v1/calls/${f.body.data.id}`).set(auth(adminToken)).expect(200);
+    expect(raw.body.data.failureReason).toBe('MOCK_FAILURE');
+    const customer = await api().get(`/api/v1/calling/records/${recFail}`).set(auth(tcToken)).expect(200);
+    expect(customer.body.data.callAttempts[0].failureReason).toMatch(/^The call could not be connected/);
+    expect(JSON.stringify(customer.body.data)).not.toContain('MOCK_FAILURE');
     expect(f.body.data.retryAfter).toBeTruthy();
     const tooSoon = await api().post('/api/v1/calls').set(auth(tcToken)).set('idempotency-key', idem()).send({ callingRecordId: recFail }).expect(429);
     expect(tooSoon.body.error.code).toBe('RATE_LIMITED');

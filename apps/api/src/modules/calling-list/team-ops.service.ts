@@ -2,6 +2,7 @@ import { maskMobile, recordingChip } from '@kbs/shared';
 import { Injectable } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
+import { callFailureText } from '../../common/call-failure';
 import { AppError } from '../../common/errors/app-error';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 
@@ -108,7 +109,7 @@ export class TeamOpsService {
       telecaller: u,
       range: { from: range.from.toISOString(), to: range.to.toISOString() },
       queueSize,
-      attempts: attempts.map((a) => ({ id: a.id, at: a.initiatedAt.toISOString(), customer: { id: a.callingRecord.id, fullName: a.callingRecord.fullName, mobileMasked: maskMobile(a.callingRecord.mobile) }, providerState: a.providerState, connectedAt: a.connectedAt?.toISOString() ?? null, durationSec: a.durationSec, failureReason: a.failureReason, recording: recordingChip(a.recording?.status), recordingStatus: a.recording?.status ?? null, canPlay: a.recording?.status === 'AVAILABLE' })),
+      attempts: attempts.map((a) => ({ id: a.id, at: a.initiatedAt.toISOString(), customer: { id: a.callingRecord.id, fullName: a.callingRecord.fullName, mobileMasked: maskMobile(a.callingRecord.mobile) }, providerState: a.providerState, connectedAt: a.connectedAt?.toISOString() ?? null, durationSec: a.durationSec, failureReason: callFailureText(actor, a.failureReason), recording: recordingChip(a.recording?.status), recordingStatus: a.recording?.status ?? null, canPlay: a.recording?.status === 'AVAILABLE' })),
       outcomes: outcomes.map((o) => ({ id: o.id, at: o.at.toISOString(), customer: o.callingRecord, outcome: o.outcome, remarks: o.remarks, followUpAt: o.followUpAt?.toISOString() ?? null, card: o.selectedCard?.name ?? null, doNotContact: o.doNotContact })),
       shares: shares.map((s) => ({ id: s.id, at: s.at.toISOString(), customer: s.callingRecord, kind: s.kind, card: s.card?.name ?? null, channel: s.channel, handoffResult: s.handoffResult, deliveryStatus: s.deliveryStatus, targetMobileMasked: s.targetMobileMasked })),
       remarks: remarks.map((r) => ({ id: r.id, at: r.at.toISOString(), callingRecordId: r.entityId, text: r.text, editedAt: r.editedAt?.toISOString() ?? null })),

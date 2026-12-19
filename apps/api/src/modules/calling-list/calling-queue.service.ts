@@ -2,6 +2,7 @@ import { type CallingQueueRow, type CallingRecordsSummary, maskMobile, type Queu
 import { Injectable } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
+import { callFailureText } from '../../common/call-failure';
 import { AppError } from '../../common/errors/app-error';
 import { Paginated } from '../../common/interceptors/response-envelope.interceptor';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -137,7 +138,7 @@ export class CallingQueueService {
     const ids = this.scope(actor);
     if (ids && (!r.assignedTelecallerUserId || !ids.includes(r.assignedTelecallerUserId))) throw AppError.notFound('Record'); // no existence leak across scope
     const remarks = await this.prisma.client.operationalRemark.findMany({ where: { entityType: 'CallingRecord', entityId: id }, orderBy: { at: 'desc' }, select: { id: true, text: true, at: true, editedAt: true, author: { select: { id: true, fullName: true } } } });
-    return { ...toRow(r), panLast4: r.panLast4, reviewStatus: r.reviewStatus, batch: r.batch, outcomes: r.outcomes, callAttempts: r.callAttempts, interests: r.interests, shareActions: r.shareActions, allocationEvents: r.allocationEvents, remarks };
+    return { ...toRow(r), panLast4: r.panLast4, reviewStatus: r.reviewStatus, batch: r.batch, outcomes: r.outcomes, callAttempts: r.callAttempts.map((a) => ({ ...a, failureReason: callFailureText(actor, a.failureReason) })), interests: r.interests, shareActions: r.shareActions, allocationEvents: r.allocationEvents, remarks };
   }
 }
 
