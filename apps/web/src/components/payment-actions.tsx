@@ -192,8 +192,14 @@ export function PaymentActions({ request }: { request: PayoutRequestDto }) {
   const [correcting, setCorrecting] = useState(false);
   const any = f.canRecord || f.canAttachProof || f.canCorrect || f.canDecideCorrection || f.canFlag || f.canResolve;
   if (!any) return null;
+  const underReview = request.items.filter((i) => i.entitlementState === 'UNDER_REVIEW').length;
   return (
     <SectionCard icon={Banknote} tone="emerald" title={f.canRecord ? 'Record external payment' : 'Payment actions'} description="Pay using your bank or finance tools outside KBS, then record exactly what the bank shows. KBS never transfers money." bodyClassName="grid gap-5 [&>*+*]:border-t [&>*+*]:border-border-subtle [&>*+*]:pt-5">
+        {(f.canRecord || f.canAttachProof) && underReview ? (
+          <Callout tone="warning" icon={AlertTriangle} title={`The bank no longer reports ${underReview === 1 ? 'one card' : `${underReview} cards`} in this request as active`}>
+            If you have not sent the money, return this request to Admin. If you have already sent it, record the payment; Admin then sees the change as an exception.
+          </Callout>
+        ) : null}
         {f.canRecord ? <PaymentForm request={request} mode="record" /> : null}
         {f.canAttachProof ? <AttachProof request={request} /> : null}
         {f.canDecideCorrection ? <CorrectionDecision request={request} /> : null}

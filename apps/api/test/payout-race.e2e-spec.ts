@@ -1,9 +1,11 @@
+import { misApplyTransaction } from '@kbs/db';
 import { makePublicRef, RefPrefix } from '@kbs/shared';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
 import { CryptoService } from '../src/common/crypto/crypto.service';
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
+import { PayoutEligibilityService } from '../src/modules/payouts/eligibility.service';
 
 import { ADMIN_MOBILE, auth, bootTestApp, idem, loginAs, resetDatabase, setupManagerAndTelecaller } from './helpers';
 
@@ -31,6 +33,7 @@ describe('F-908 S2 payout cancel / approve / pay races (PAY-20..PAY-24)', () => 
     const appNo = `APP-R${String(++seq).padStart(3, '0')}`;
     const card = await prisma.creditCard.findFirstOrThrow({ where: { bankId: hdfcId } });
     const l = await prisma.lead.create({ data: { publicRef: makePublicRef(RefPrefix.LEAD), advisorUserId: advId, reportingParentUserIdSnapshot: managerId, bankId: hdfcId, cardId: card.id, customerFullName: `Cust ${appNo}`, customerMobile: `+9195558${String(seq).padStart(5, '0')}`, pincode: '302001', employmentType: 'SALARIED', annualIncomeItr: 500000, declarations: {}, bureauAckAt: new Date(), idempotencyKey: idem() } });
+    await prisma.bankApplicationLinkage.create({ data: { leadId: l.id, bankId: hdfcId, referenceKind: 'APPLICATION_NO', referenceValue: appNo, source: 'ADVISOR_ENTERED' } });
     return prisma.payoutEntitlement.create({ data: { leadId: l.id, advisorUserId: advId, reportingParentSnapshot: managerId, bankId: hdfcId, cardId: card.id, eventKey: `${hdfcId}|APPLICATION_NO=${appNo}|cardActivationStatus|V + ACTIVE`, ruleId, ruleVersion: 1, rateId, amountInr: amount, evidenceBatchId: batchId, triggerFieldValue: 'V + ACTIVE', eligibleAt: new Date(Date.now() - 1000), state: 'ELIGIBLE_AVAILABLE' } });
   }
 
@@ -52,8 +55,6 @@ describe('F-908 S2 payout cancel / approve / pay races (PAY-20..PAY-24)', () => 
   beforeAll(async () => {
     await resetDatabase(process.env.DATABASE_URL as string);
     ({ app, prisma } = await bootTestApp());
-    // one listening server for the parallel requests below (supertest would otherwise bind a port per request)
-    await app.listen(0);
     adminToken = (await loginAs(app, prisma, ADMIN_MOBILE)).accessToken;
     hdfcId = (await prisma.bank.findUniqueOrThrow({ where: { code: 'HDFC' } })).id;
     await prisma.creditCard.create({ data: { bankId: hdfcId, name: 'HDFC Test', status: 'PUBLISHED' } });
@@ -160,5 +161,88 @@ describe('F-908 S2 payout cancel / approve / pay races (PAY-20..PAY-24)', () => 
     await post(`/payouts/requests/${r.id}/cancel`, adminToken, { reason: 'second cancel' }).expect(409);
     await pay(r.id, 1500, 409);
     expect(await states(r.ents.map((e) => e.id))).toEqual(['ELIGIBLE_AVAILABLE']);
+  });
+
+  /** What the next bank file says about the card, applied the way MIS apply does it. */
+  async function bankReports(leadId: string, cardActivationStatus: string) {
+    await misApplyTransaction(prisma, batchId, (tx) => tx.bankStatusSnapshot.upsert({ where: { leadId }, create: { leadId, bankId: hdfcId, cardActivationStatus, rawLatest: {}, firstMatchedAt: new Date(), lastMatchedAt: new Date(), lastMatchedBatchId: batchId }, update: { cardActivationStatus } }));
+    return app.get(PayoutEligibilityService).evaluateLead(leadId, batchId);
+  }
+  const corrections = (entitlementId: string) => prisma.payoutEntitlementEvent.count({ where: { entitlementId, fromState: 'PAID', toState: 'PAID' } });
+
+  it('PAY-25: a bank reversal after approval never blocks recording the transfer; it is raised as an exception', async () => {
+    // reversed before the payment is recorded
+    const a = await approvedRequest([1500, 1500]);
+    await bankReports(a.ents[1]!.leadId, 'INACTIVE');
+    expect((await states(a.ents.map((e) => e.id))).sort()).toEqual(['RESERVED', 'UNDER_REVIEW']);
+    const seen = (await api().get('/api/v1/payouts/exceptions').set(auth(accountsToken)).expect(200)).body.data as Array<{ kind: string; subjectId: string }>;
+    expect(seen).toContainEqual(expect.objectContaining({ kind: 'UNDER_REVIEW_IN_REQUEST', subjectId: a.ents[1]!.id }));
+    await pay(a.id, 3000, 201);
+    expect(await states(a.ents.map((e) => e.id))).toEqual(['PAID', 'PAID']);
+    expect(await Promise.all(a.ents.map((e) => corrections(e.id)))).toEqual([0, 1]);
+    await bankReports(a.ents[1]!.leadId, 'INACTIVE'); // the same file again raises nothing new
+    expect(await corrections(a.ents[1]!.id)).toBe(1);
+
+    // reversed between the payment and its proof
+    const b = await approvedRequest([1500]);
+    await post(`/payouts/requests/${b.id}/payment`, accountsToken, { paidAt: past(), amountInr: 1500, transferReference: `UTR-RACE-${++seq}` }).expect(201);
+    await bankReports(b.ents[0]!.leadId, 'INACTIVE');
+    const proofFileId = await uploadProof();
+    expect((await post(`/payouts/requests/${b.id}/payment/proof`, accountsToken, { proofFileId }).expect(201)).body.data.state).toBe('PAID');
+    expect(await corrections(b.ents[0]!.id)).toBe(1);
+  });
+
+  it('PAY-26: a bank correction racing a payment or a cancel never overwrites the newer state', async () => {
+    for (let round = 0; round < 6; round++) {
+      const paid = await approvedRequest([1500]);
+      await bankReports(paid.ents[0]!.leadId, 'V + ACTIVE');
+      await Promise.all([pay(paid.id, 1500, 201), bankReports(paid.ents[0]!.leadId, 'INACTIVE')]);
+      expect(await states([paid.ents[0]!.id])).toEqual(['PAID']);
+      expect(await corrections(paid.ents[0]!.id)).toBe(1);
+
+      const cancelled = await approvedRequest([1500]);
+      await bankReports(cancelled.ents[0]!.leadId, 'INACTIVE');
+      await Promise.all([post(`/payouts/requests/${cancelled.id}/cancel`, adminToken, { reason: `race ${round}` }).expect(201), bankReports(cancelled.ents[0]!.leadId, 'V + ACTIVE')]);
+      expect(await prisma.payoutEntitlement.findUniqueOrThrow({ where: { id: cancelled.ents[0]!.id } })).toMatchObject({ state: 'ELIGIBLE_AVAILABLE', currentRequestId: null });
+    }
+  });
+
+  it('PAY-27: a request with 300 cards is approved and the split adds up to the paisa', async () => {
+    const ents = [];
+    for (let i = 0; i < 300; i++) ents.push(await entitlement());
+    const r = (await post('/payouts/requests', advToken, { entitlementIds: ents.map((e) => e.id) }).expect(201)).body.data;
+    await post(`/payouts/requests/${r.id}/approvals`, managerToken, { decision: 'APPROVED' }).expect(201);
+    await post(`/payouts/requests/${r.id}/approvals`, adminToken, { decision: 'APPROVED', amountInr: 100000.77 }).expect(201);
+    const total = (rows: Array<{ v: unknown }>) => rows.reduce((s, x) => s + Math.round(Number(x.v) * 100), 0);
+    expect(total((await prisma.payoutEntitlement.findMany({ where: { currentRequestId: r.id } })).map((e) => ({ v: e.amountInr })))).toBe(10000077);
+    expect(total((await prisma.payoutRequestItem.findMany({ where: { requestId: r.id } })).map((i) => ({ v: i.amountSnapshotInr })))).toBe(10000077);
+    await post(`/payouts/requests/${r.id}/cancel`, adminToken, { reason: 'test cleanup' }).expect(201);
+  });
+
+  it('PAY-28: the Advisor list never shows an unverified amount; Accounts never sees or closes a request awaiting approval', async () => {
+    const r = await approvedRequest([1500]);
+    await post(`/payouts/requests/${r.id}/payment`, accountsToken, { paidAt: past(), amountInr: 1000, transferReference: `UTR-RACE-${++seq}`, proofFileId: await uploadProof() }).expect(201);
+    const mine = (await api().get('/api/v1/payouts/requests').set(auth(advToken)).expect(200)).body.data as Array<{ id: string; payment: unknown }>;
+    expect(mine.find((x) => x.id === r.id)?.payment).toBeNull();
+
+    const stale = (await post('/payouts/requests', advToken, { entitlementIds: [(await entitlement()).id] }).expect(201)).body.data;
+    await prisma.payoutRequest.update({ where: { id: stale.id }, data: { submittedAt: new Date('2026-01-01') } });
+    const items = async (token: string) => JSON.stringify((await api().get('/api/v1/dashboards/payouts').set(auth(token)).expect(200)).body.data.exceptions);
+    expect(await items(adminToken)).toContain(stale.publicRef);
+    expect(await items(accountsToken)).not.toContain(stale.publicRef);
+    const close = { kind: 'STALE_REQUEST', subjectId: stale.id, reason: 'seen and noted' };
+    await post('/payouts/exceptions/resolve', accountsToken, close).expect(409);
+    await post('/payouts/exceptions/resolve', adminToken, close).expect(201);
+  });
+
+  it('PAY-29: a correction cannot replace a paid entry that has an open exception', async () => {
+    const r = await approvedRequest([1500]);
+    await pay(r.id, 1500, 201);
+    await post(`/payouts/requests/${r.id}/payment/correct`, accountsToken, { paidAt: past(30), amountInr: 1500, transferReference: `UTR-RACE-${++seq}`, reason: 'typed the wrong reference' }).expect(201);
+    await post(`/payouts/requests/${r.id}/payment/flag`, accountsToken, { reason: 'bank reversed the transfer' }).expect(201);
+    const decide = () => post(`/payouts/requests/${r.id}/payment/correction-decision`, adminToken, { decision: 'APPROVED', reason: 'reference checked' });
+    expect((await decide().expect(409)).body.error.message).toContain('Resolve the exception first');
+    await post(`/payouts/requests/${r.id}/payment/resolve`, adminToken, { reason: 'money was credited again' }).expect(201);
+    await decide().expect(201);
   });
 });

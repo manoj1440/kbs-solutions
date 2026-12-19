@@ -37,7 +37,6 @@ describe('multi-user working day: calling, leads, bank file, payouts', () => {
   beforeAll(async () => {
     await resetDatabase(process.env.DATABASE_URL as string);
     ({ app, prisma } = await bootTestApp());
-    await app.listen(0); // one listening server for the parallel requests
     admin = (await loginAs(app, prisma, ADMIN_MOBILE)).accessToken;
     const config: Record<string, unknown> = {
       'network.enforceForTelecallers': false,

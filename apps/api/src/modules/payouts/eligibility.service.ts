@@ -21,6 +21,15 @@ export interface EntitlementListQuery {
 
 const OPEN_STATES = ['PENDING_HOLD', 'ELIGIBLE_AVAILABLE', 'RESERVED'] as const;
 
+type Tx = Parameters<Parameters<PrismaService['client']['$transaction']>[0]>[0];
+type PayoutEntitlement = Awaited<ReturnType<Tx['payoutEntitlement']['findUniqueOrThrow']>>;
+
+/** The bank no longer reports a PAID card as active: never un-paid, raised as an exception (F-606 finds it by this reason text). */
+export async function raiseCorrectionAfterPayment(tx: Tx, c: { id: string; batchId: string; reason: string; at?: Date }) {
+  await tx.payoutEntitlementEvent.create({ data: { entitlementId: c.id, fromState: 'PAID', toState: 'PAID', batchId: c.batchId, reason: `Correction after payment — exception raised: ${c.reason}`, ...(c.at ? { at: c.at } : {}) } });
+  await tx.outboxEvent.create({ data: { type: 'payouts.exception', payload: { entitlementId: c.id, batchId: c.batchId, reason: c.reason, jobId: `payouts.exception:${c.batchId}:${c.id}` } } });
+}
+
 /**
  * F-602 — the ONLY creator of `PayoutEntitlement` (ADR-008, INV-05/INV-06). Rate-free since the payout redesign (user
  * decision): when the bank MIS reports the card **activated** for a Lead-backed application, the lead becomes claimable
@@ -56,28 +65,63 @@ export class PayoutEligibilityService {
     if (!value || activationBucket(value) !== 'active' || !lead.linkages[0]) return { created: [], reviewed }; // no uniquely identified application → nothing (REQ-28 P0)
     const misRow = await this.prisma.client.misRow.findFirst({ where: { batchId, matchedLeadId: leadId }, select: { id: true } });
     const created: string[] = [];
-    const existing = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId, kind: 'OWN' }, orderBy: { createdAt: 'asc' } });
-    if (existing) {
+    let ent = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId, kind: 'OWN' }, orderBy: { createdAt: 'asc' } });
+    if (ent) {
       // a correction that reports it active again re-opens a reviewed entitlement; any other state stays as it is
-      if (existing.state === 'UNDER_REVIEW') await this.reopen(existing.id, batchId, value);
+      if (ent.state === 'UNDER_REVIEW') await this.reopen(ent.id, batchId, value);
     } else {
       const parent = (await this.hierarchy.currentParentId(lead.advisorUserId)) ?? (await this.hierarchy.adminUserId());
-      const ent = await this.prisma.client.payoutEntitlement.create({
-        data: { leadId, advisorUserId: lead.advisorUserId, reportingParentSnapshot: parent, bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${leadId}:activation`, evidenceBatchId: batchId, evidenceMisRowId: misRow?.id ?? null, triggerFieldValue: value, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId, reason: `Card activated: cardActivationStatus = "${value}"` } } },
-      });
-      await this.notifications.notify({ recipientUserId: lead.advisorUserId, kind: 'PAYOUT_ELIGIBLE', title: 'Card activated — request your payout', body: `${lead.publicRef}: the bank reports the card as activated. You can request the payout now.`, deepLink: { entityType: 'Lead', entityId: leadId }, dedupeKey: `payout:eligible:${ent.id}` });
-      created.push(ent.id);
+      ent = await this.createOnce({ leadId, advisorUserId: lead.advisorUserId, reportingParentSnapshot: parent, bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${leadId}:activation`, evidenceBatchId: batchId, evidenceMisRowId: misRow?.id ?? null, triggerFieldValue: value }, `Card activated: cardActivationStatus = "${value}"`);
+      if (ent) created.push(ent.id);
     }
+    // also when it already existed: the run that created it may have stopped before this message (one per entitlement)
+    if (ent?.evidenceBatchId === batchId) await this.notifications.notify({ recipientUserId: lead.advisorUserId, kind: 'PAYOUT_ELIGIBLE', title: 'Card activated — request your payout', body: `${lead.publicRef}: the bank reports the card as activated. You can request the payout now.`, deepLink: { entityType: 'Lead', entityId: leadId }, dedupeKey: `payout:eligible:${ent.id}` });
     const referral = await this.ensureReferral(lead, batchId, value, misRow?.id ?? null);
     if (referral) created.push(referral);
     return { created, reviewed };
   }
 
+  /** Creates an entitlement with its first event, or returns null when another run created the same one a moment earlier. */
+  private async createOnce(data: { kind?: 'REFERRAL'; leadId: string; advisorUserId: string; reportingParentSnapshot: string; bankId: string; cardId: string; eventKey: string; evidenceBatchId: string; evidenceMisRowId: string | null; triggerFieldValue: string }, reason: string) {
+    try {
+      return await this.prisma.client.payoutEntitlement.create({ data: { ...data, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId: data.evidenceBatchId, reason } } } });
+    } catch (e) {
+      if ((e as { code?: string }).code === 'P2002') return null;
+      throw e;
+    }
+  }
+
+  /**
+   * Runs `fn` on the card's current row while nobody else can change it. Locks its request first and the card second, the
+   * order approvals, cancel and payments use, so a bank correction can never overwrite what one of them just saved.
+   */
+  private async withCard<T>(id: string, fn: (tx: Tx, card: PayoutEntitlement) => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const seen = await this.prisma.client.payoutEntitlement.findUniqueOrThrow({ where: { id }, select: { currentRequestId: true } });
+      const done = await this.prisma.client.$transaction(async (tx) => {
+        if (seen.currentRequestId) await tx.$queryRaw`SELECT id FROM "PayoutRequest" WHERE id = ${seen.currentRequestId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT id FROM "PayoutEntitlement" WHERE id = ${id} FOR UPDATE`;
+        const card = await tx.payoutEntitlement.findUniqueOrThrow({ where: { id } });
+        return card.currentRequestId === seen.currentRequestId ? { value: await fn(tx, card) } : null; // moved to another request: lock that one
+      }, { timeout: 30_000, maxWait: 10_000 });
+      if (done) return done.value;
+    }
+    throw new AppError('CONFLICT', 'This card event is being changed by someone else. Try again.');
+  }
+
+  private async setState(tx: Tx, card: PayoutEntitlement, to: PayoutEntitlement['state'], reason: string, batchId?: string) {
+    await tx.payoutEntitlement.update({ where: { id: card.id }, data: { state: to, reviewReason: to === 'UNDER_REVIEW' ? reason : null } });
+    await tx.payoutEntitlementEvent.create({ data: { entitlementId: card.id, fromState: card.state, toState: to, batchId: batchId ?? null, reason } });
+  }
+
   /** An entitlement the bank put under review is active again: back into its request if it is still an item of one. */
   private async reopen(entitlementId: string, batchId: string, value: string) {
-    // still an active item of a request → back to RESERVED, or that request could never be approved or paid
-    const inRequest = await this.prisma.client.payoutRequestItem.findFirst({ where: { entitlementId, active: true }, select: { id: true } });
-    await this.transition(entitlementId, 'UNDER_REVIEW', inRequest ? 'RESERVED' : 'ELIGIBLE_AVAILABLE', { batchId, reason: `MIS again reports card activation "${value}"` });
+    await this.withCard(entitlementId, async (tx, card) => {
+      if (card.state !== 'UNDER_REVIEW') return;
+      // still an active item of a request → back to RESERVED, or that request could never be approved or paid
+      const inRequest = await tx.payoutRequestItem.findFirst({ where: { entitlementId, active: true }, select: { id: true } });
+      await this.setState(tx, card, inRequest ? 'RESERVED' : 'ELIGIBLE_AVAILABLE', `MIS again reports card activation "${value}"`, batchId);
+    });
   }
 
   /**
@@ -87,19 +131,26 @@ export class PayoutEligibilityService {
    * Returns the id when one was created.
    */
   private async ensureReferral(lead: { id: string; publicRef: string; advisorUserId: string; reportingParentUserIdSnapshot: string; bankId: string; cardId: string }, batchId: string, value: string, misRowId: string | null): Promise<string | null> {
+    const notify = async (ent: { id: string; advisorUserId: string }) => {
+      const owner = await this.prisma.client.user.findUnique({ where: { id: lead.advisorUserId }, select: { fullName: true } });
+      await this.notifications.notify({ recipientUserId: ent.advisorUserId, kind: 'PAYOUT_ELIGIBLE', title: 'Team card activated — request your share', body: `${lead.publicRef} (${owner?.fullName ?? 'your team'}): the bank reports the card as activated. Your share can be requested now.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `payout:eligible:${ent.id}` });
+    };
     const existing = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId: lead.id, kind: 'REFERRAL' } });
     if (existing) {
       if (existing.state === 'UNDER_REVIEW') await this.reopen(existing.id, batchId, value);
+      if (existing.evidenceBatchId === batchId) await notify(existing);
       return null;
     }
     if (lead.reportingParentUserIdSnapshot === lead.advisorUserId) return null;
     const referrer = await this.prisma.client.user.findUnique({ where: { id: lead.reportingParentUserIdSnapshot }, select: { id: true, role: true } });
     if (referrer?.role !== 'ADVISOR') return null;
     const [parent, owner] = await Promise.all([this.hierarchy.currentParentId(referrer.id), this.prisma.client.user.findUnique({ where: { id: lead.advisorUserId }, select: { fullName: true } })]);
-    const ent = await this.prisma.client.payoutEntitlement.create({
-      data: { kind: 'REFERRAL', leadId: lead.id, advisorUserId: referrer.id, reportingParentSnapshot: parent ?? (await this.hierarchy.adminUserId()), bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${lead.id}:referral`, evidenceBatchId: batchId, evidenceMisRowId: misRowId, triggerFieldValue: value, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId, reason: `Referral share: card activated on a lead of ${owner?.fullName ?? 'a team Advisor'} (cardActivationStatus = "${value}")` } } },
-    });
-    await this.notifications.notify({ recipientUserId: referrer.id, kind: 'PAYOUT_ELIGIBLE', title: 'Team card activated — request your share', body: `${lead.publicRef} (${owner?.fullName ?? 'your team'}): the bank reports the card as activated. Your share can be requested now.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `payout:eligible:${ent.id}` });
+    const ent = await this.createOnce(
+      { kind: 'REFERRAL', leadId: lead.id, advisorUserId: referrer.id, reportingParentSnapshot: parent ?? (await this.hierarchy.adminUserId()), bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${lead.id}:referral`, evidenceBatchId: batchId, evidenceMisRowId: misRowId, triggerFieldValue: value },
+      `Referral share: card activated on a lead of ${owner?.fullName ?? 'a team Advisor'} (cardActivationStatus = "${value}")`,
+    );
+    if (!ent) return null;
+    await notify(ent);
     return ent.id;
   }
 
@@ -109,35 +160,28 @@ export class PayoutEligibilityService {
     const current = this.activation(snap, tokens);
     if (current && activationBucket(current) === 'active') return [];
     const reviewed: string[] = [];
-    for (const e of ents) {
-      const reason = `MIS now reports cardActivationStatus = ${current === null ? '(blank)' : `"${current}"`} (was "${e.triggerFieldValue}")`;
-      if (e.state === 'PAID') {
-        const last = await this.prisma.client.payoutEntitlementEvent.findFirst({ where: { entitlementId: e.id }, orderBy: { at: 'desc' } });
-        if (last?.reason?.includes(reason)) {
-          reviewed.push(e.id);
-          continue; // identical re-import: exception already raised for this exact correction (MIS-08)
+    for (const { id } of ents) {
+      const raised = await this.withCard(id, async (tx, card) => {
+        const reason = `MIS now reports cardActivationStatus = ${current === null ? '(blank)' : `"${current}"`} (was "${card.triggerFieldValue}")`;
+        if (card.state === 'PAID') {
+          const last = await tx.payoutEntitlementEvent.findFirst({ where: { entitlementId: id }, orderBy: { at: 'desc' } });
+          // identical re-import: exception already raised for this exact correction (MIS-08)
+          if (!last?.reason?.includes(reason)) await raiseCorrectionAfterPayment(tx, { id, batchId, reason });
+          return true;
         }
-        await this.prisma.client.payoutEntitlementEvent.create({ data: { entitlementId: e.id, fromState: 'PAID', toState: 'PAID', batchId, reason: `Correction after payment — exception raised: ${reason}` } });
-        await this.prisma.client.outboxEvent.create({ data: { type: 'payouts.exception', payload: { entitlementId: e.id, batchId, reason, jobId: `payouts.exception:${batchId}:${e.id}` } } });
-      } else {
-        await this.transition(e.id, e.state, 'UNDER_REVIEW', { batchId, reason });
-      }
-      reviewed.push(e.id);
+        if (!(OPEN_STATES as readonly string[]).includes(card.state)) return false;
+        await this.setState(tx, card, 'UNDER_REVIEW', reason, batchId);
+        return true;
+      });
+      if (raised) reviewed.push(id);
     }
     return reviewed;
-  }
-
-  async transition(id: string, from: string, to: string, opts: { batchId?: string; reason?: string; actorUserId?: string; requestId?: string }) {
-    await this.prisma.client.$transaction([
-      this.prisma.client.payoutEntitlement.update({ where: { id }, data: { state: to as never, ...(to === 'UNDER_REVIEW' ? { reviewReason: opts.reason ?? null } : to === 'PENDING_HOLD' || to === 'ELIGIBLE_AVAILABLE' ? { reviewReason: null } : {}) } }),
-      this.prisma.client.payoutEntitlementEvent.create({ data: { entitlementId: id, fromState: from as never, toState: to as never, batchId: opts.batchId ?? null, reason: opts.reason ?? null, actorUserId: opts.actorUserId ?? null, requestId: opts.requestId ?? null } }),
-    ]);
   }
 
   /** Lazy hold release: PENDING_HOLD → ELIGIBLE_AVAILABLE once eligibleAt has passed (also run by the maintenance sweep). */
   async releaseHolds(where: { advisorUserId?: string | { in: string[] } } = {}) {
     const due = await this.prisma.client.payoutEntitlement.findMany({ where: { ...where, state: 'PENDING_HOLD', eligibleAt: { lte: new Date() } }, select: { id: true } });
-    for (const d of due) await this.transition(d.id, 'PENDING_HOLD', 'ELIGIBLE_AVAILABLE', { reason: 'hold period elapsed' });
+    for (const d of due) await this.withCard(d.id, async (tx, card) => (card.state === 'PENDING_HOLD' ? this.setState(tx, card, 'ELIGIBLE_AVAILABLE', 'hold period elapsed') : undefined));
     return due.length;
   }
 

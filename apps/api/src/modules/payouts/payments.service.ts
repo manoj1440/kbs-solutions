@@ -12,6 +12,7 @@ import { ConfigService } from '../config/config.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { HierarchyService } from '../users/hierarchy.service';
 
+import { raiseCorrectionAfterPayment } from './eligibility.service';
 import { PAYMENT_QUEUE_WHERE } from './payment-queues';
 import { PayoutRequestsService } from './payout-requests.service';
 
@@ -94,9 +95,17 @@ export class PaymentsService {
     }
     await tx.payoutRequest.update({ where: { id: r.id }, data: { state: 'PAID', paidAt, holdReason: null, heldAt: null, heldByUserId: null } });
     // Paid for this event (REQ-17 §17.7): only the entitlement ledger changes — never the MIS snapshot/history (INV-01).
-    const moved = await tx.payoutEntitlement.updateMany({ where: { id: { in: entitlementIds }, state: 'RESERVED', currentRequestId: r.id }, data: { state: 'PAID' } });
+    // A card the bank put UNDER_REVIEW after the approval is paid too: the transfer has happened, so refusing the record would
+    // leave a paid request open to be cancelled and paid again. Its correction is raised as an exception below.
+    const cards = await tx.payoutEntitlement.findMany({ where: { id: { in: entitlementIds } }, select: { id: true, state: true, reviewReason: true, evidenceBatchId: true } });
+    const moved = await tx.payoutEntitlement.updateMany({ where: { id: { in: entitlementIds }, state: { in: ['RESERVED', 'UNDER_REVIEW'] }, currentRequestId: r.id }, data: { state: 'PAID', reviewReason: null } });
     if (moved.count !== entitlementIds.length) throw new AppError('PAYOUT_STATE_INVALID', 'One or more card events are no longer reserved for this request; the payment cannot be finalised. Raise it with Admin.');
-    await tx.payoutEntitlementEvent.createMany({ data: entitlementIds.map((e) => ({ entitlementId: e, fromState: 'RESERVED' as const, toState: 'PAID' as const, requestId: r.id, actorUserId, reason: `paid for this event via ${r.publicRef}` })) });
+    await tx.payoutEntitlementEvent.createMany({ data: cards.map((c) => ({ entitlementId: c.id, fromState: c.state, toState: 'PAID' as const, requestId: r.id, actorUserId, reason: `paid for this event via ${r.publicRef}` })) });
+    for (const c of cards.filter((x) => x.state === 'UNDER_REVIEW')) {
+      const last = await tx.payoutEntitlementEvent.findFirst({ where: { entitlementId: c.id, toState: 'UNDER_REVIEW' }, orderBy: { at: 'desc' }, select: { batchId: true } });
+      // a moment later than the paid event, so it stays the card's latest event
+      await raiseCorrectionAfterPayment(tx, { id: c.id, batchId: last?.batchId ?? c.evidenceBatchId, reason: c.reviewReason ?? 'under review after a bank MIS correction', at: new Date(Date.now() + 1) });
+    }
     await tx.outboxEvent.create({ data: { type: 'payouts.request.paid', payload: { requestId: r.id, paymentId, jobId: `payouts.request.paid:${r.id}:${paymentId}` } } });
     return 'PAID';
   }
@@ -228,6 +237,8 @@ export class PaymentsService {
           outcome = r.state;
           return;
         }
+        // the correction would replace the entry that carries the open exception, and the reported issue would vanish unresolved
+        if (r.state === 'PAID' && r.payments.some((x) => x.id === p.correctionOfId && x.state === 'EXCEPTION')) throw new AppError('PAYOUT_STATE_INVALID', 'This payment has an open exception. Resolve the exception first, then decide the correction.');
         // prior entry first, so the live-reference / live-per-request indexes never see two live rows
         if (p.correctionOfId) await tx.externalPayment.update({ where: { id: p.correctionOfId }, data: { state: 'SUPERSEDED', supersededAt: new Date() } });
         await tx.externalPayment.update({ where: { id: p.id }, data: { ...decided, state: 'RECORDED' } });

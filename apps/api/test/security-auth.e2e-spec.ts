@@ -25,8 +25,6 @@ describe('F-908 security: OTP races and public surface (SEC-01..SEC-05)', () => 
   beforeAll(async () => {
     await resetDatabase(process.env.DATABASE_URL as string);
     ({ app, prisma } = await bootTestApp());
-    // one listening server for the parallel requests below (supertest would otherwise bind a port per request)
-    await app.listen(0);
   });
   afterAll(async () => app.close());
 

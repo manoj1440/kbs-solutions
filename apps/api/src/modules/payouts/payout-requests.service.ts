@@ -325,7 +325,7 @@ export class PayoutRequestsService {
       this.prisma.client.payoutRequest.count({ where }),
     ]);
     return new Paginated(
-      rows.map((r) => ({ id: r.id, publicRef: r.publicRef, state: r.state, advisor: r.advisor, itemCount: r.itemCount, totalAmountInr: (actor.role === 'ADVISOR' && r.state !== 'PAID') || !r.approvals.some((a) => a.approverRole === 'ADMIN' && a.decision === 'APPROVED') ? null : Number(r.totalAmountInr), submittedAt: r.submittedAt.toISOString(), approvals: r.approvals.map((a) => ({ role: a.approverRole, decision: a.decision, at: a.at.toISOString() })), outstanding: r.state === 'PENDING_APPROVALS' ? ['MANAGER', 'ADMIN'].filter((role) => !r.approvals.some((a) => a.approverRole === role && a.decision === 'APPROVED')) : [], holdReason: actor.role === 'ADVISOR' ? null : r.holdReason, paidAt: r.paidAt?.toISOString() ?? null, payment: ((p) => (p ? { state: p.state, paidAt: p.paidAt.toISOString(), amountInr: Number(p.amountInr) } : null))(r.payments.find((p) => LIVE.includes(p.state))), correctionPending: r.payments.some((p) => p.state === 'CORRECTION_PENDING') })),
+      rows.map((r) => ({ id: r.id, publicRef: r.publicRef, state: r.state, advisor: r.advisor, itemCount: r.itemCount, totalAmountInr: (actor.role === 'ADVISOR' && r.state !== 'PAID') || !r.approvals.some((a) => a.approverRole === 'ADMIN' && a.decision === 'APPROVED') ? null : Number(r.totalAmountInr), submittedAt: r.submittedAt.toISOString(), approvals: r.approvals.map((a) => ({ role: a.approverRole, decision: a.decision, at: a.at.toISOString() })), outstanding: r.state === 'PENDING_APPROVALS' ? ['MANAGER', 'ADMIN'].filter((role) => !r.approvals.some((a) => a.approverRole === role && a.decision === 'APPROVED')) : [], holdReason: actor.role === 'ADVISOR' ? null : r.holdReason, paidAt: r.paidAt?.toISOString() ?? null, payment: ((p) => (p && (actor.role !== 'ADVISOR' || (r.state === 'PAID' && p.state === 'VERIFIED')) ? { state: p.state, paidAt: p.paidAt.toISOString(), amountInr: Number(p.amountInr) } : null))(r.payments.find((p) => LIVE.includes(p.state))), correctionPending: r.payments.some((p) => p.state === 'CORRECTION_PENDING') })),
       q.page,
       q.pageSize,
       total,
@@ -367,10 +367,12 @@ export class PayoutRequestsService {
         const paise = Math.round((body.amountInr as number) * 100);
         const base = Math.floor(paise / entitlementIds.length);
         const extra = paise - base * entitlementIds.length;
-        for (const [i, entitlementId] of [...entitlementIds].sort().entries()) {
-          const share = (base + (i < extra ? 1 : 0)) / 100;
-          await tx.payoutEntitlement.update({ where: { id: entitlementId }, data: { amountInr: share } });
-          await tx.payoutRequestItem.updateMany({ where: { requestId: id, entitlementId, active: true }, data: { amountSnapshotInr: share } });
+        // at most two different shares, so a request with hundreds of cards takes four writes and not two per card
+        const sorted = [...entitlementIds].sort();
+        for (const [ids, share] of [[sorted.slice(0, extra), (base + 1) / 100], [sorted.slice(extra), base / 100]] as const) {
+          if (!ids.length) continue;
+          await tx.payoutEntitlement.updateMany({ where: { id: { in: ids } }, data: { amountInr: share } });
+          await tx.payoutRequestItem.updateMany({ where: { requestId: id, entitlementId: { in: ids }, active: true }, data: { amountSnapshotInr: share } });
         }
       }
       if (body.decision === 'REJECTED') {

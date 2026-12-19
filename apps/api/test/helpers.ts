@@ -13,7 +13,7 @@ export async function bootTestApp(): Promise<{ app: INestApplication; prisma: Pr
   const url = process.env.DATABASE_URL as string;
   await seed(url, { ...process.env, BOOTSTRAP_ADMIN_MOBILE: ADMIN_MOBILE, BOOTSTRAP_ADMIN_NAME: 'Test Admin' });
   const app = await createApp();
-  await app.init();
+  await app.listen(0); // one listening server per suite; supertest would otherwise open and close a port for every request
   const prisma = app.get(PrismaService).client;
   return { app, prisma };
 }

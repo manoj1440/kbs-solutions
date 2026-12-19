@@ -99,7 +99,7 @@ export class PayoutDashboardService {
       else if (!r.approvals.some((a) => a.approverRole === 'ADMIN' && a.decision === 'APPROVED')) awaitingAdmin += 1; // Manager-first: Admin's turn only after the Manager approved
     }
     const missingProof = await this.prisma.client.payoutRequest.count({ where: { state: 'PAYMENT_RECORDED_PENDING_PROOF', ...reqWhere } });
-    const exceptions = await this.exceptionItems(advisors, q.bankId);
+    const exceptions = this.visibleTo(actor, await this.exceptionItems(advisors, q.bankId));
     const byKind: Record<string, number> = {};
     for (const e of exceptions) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
     return {
@@ -118,9 +118,12 @@ export class PayoutDashboardService {
 
   async exceptions(actor: Actor, q: Pick<PayoutDashboardQuery, 'managerId' | 'advisorId' | 'bankId'>) {
     const advisors = await this.advisorScope(actor, q);
-    const items = await this.exceptionItems(advisors, q.bankId);
-    // RBAC-01: requests still awaiting approval are not Accounts' to see
-    return actor.role === 'ACCOUNTS' ? items.filter((i) => i.kind !== 'STALE_REQUEST' && i.kind !== 'UNDER_REVIEW_IN_REQUEST') : items;
+    return this.visibleTo(actor, await this.exceptionItems(advisors, q.bankId));
+  }
+
+  /** RBAC-01: requests still awaiting approval are not Accounts' to see. */
+  private visibleTo(actor: Actor, items: PayoutExceptionItem[]) {
+    return actor.role === 'ACCOUNTS' ? items.filter((i) => i.request?.state !== 'PENDING_APPROVALS') : items;
   }
 
   private async exceptionItems(advisors: string[] | null, bankId?: string): Promise<PayoutExceptionItem[]> {
@@ -160,14 +163,14 @@ export class PayoutDashboardService {
     }
     // entitlement moved UNDER_REVIEW while inside an open request (MIS correction before payment)
     for (const e of await this.prisma.client.payoutEntitlement.findMany({ where: { state: 'UNDER_REVIEW', ...who, ...(bankId ? { bankId } : {}), requestItems: { some: { active: true, request: { state: { notIn: [...TERMINAL, 'PAID'] as never[] } } } } }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { id: true, publicRef: true, state: true } } } } } }))
-      out.push({ kind: 'UNDER_REVIEW_IN_REQUEST', subjectId: e.id, request: e.requestItems[0]?.request ?? null, advisor: e.advisor, amountInr: Number(e.amountInr), detail: e.reviewReason ?? 'Bank MIS no longer reports the trigger value', raisedAt: e.updatedAt.toISOString(), acknowledgeable: false, resolvedVia: 'Wait for the next MIS batch, or Admin cancels the request' });
+      out.push({ kind: 'UNDER_REVIEW_IN_REQUEST', subjectId: e.id, request: e.requestItems[0]?.request ?? null, advisor: e.advisor, amountInr: Number(e.amountInr), detail: e.reviewReason ?? 'Bank MIS no longer reports the trigger value', raisedAt: e.updatedAt.toISOString(), acknowledgeable: false, resolvedVia: 'Wait for the next MIS batch, or Admin cancels the request if nothing was transferred' });
     return out.sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
   }
 
   /** Acknowledge a derived exception with a reason (audited). Payment exceptions resolve through the F-605 flows instead. */
   async resolve(actor: Actor, body: ResolvePayoutExceptionBody) {
     if (actor.role !== 'ADMIN' && actor.role !== 'ACCOUNTS') throw new AppError('RBAC_FORBIDDEN', 'Only Admin or Accounts resolves payout exceptions.');
-    const open = (await this.exceptionItems(null)).find((e) => e.kind === body.kind && e.subjectId === body.subjectId);
+    const open = this.visibleTo(actor, await this.exceptionItems(null)).find((e) => e.kind === body.kind && e.subjectId === body.subjectId);
     if (!open) throw new AppError('PAYOUT_STATE_INVALID', 'This exception is not open (already resolved or no longer applies).');
     try {
       const row = await this.prisma.client.payoutExceptionResolution.create({ data: { kind: body.kind, subjectId: body.subjectId, resolvedByUserId: actor.userId, reason: body.reason } });
