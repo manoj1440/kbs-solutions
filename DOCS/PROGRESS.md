@@ -8,8 +8,10 @@
   - **Rules:** one level only, at most one share per card, the Admin sets the amount and alone approves, and a Manager needs approved bank details before requesting. Only leads created on or after `payouts.managerShareFrom` (default 2026-12-19) count, so a share already settled by hand is not paid twice.
   - **Privacy:** after an Advisor moves, the new Manager does not see the earlier Manager's share.
   - **Tests:** API e2e 238/238 in 48 suites, unit tests, types and lint pass. `multi-user-day` now also has two Managers claiming from two tabs.
-  - **Live, as Admin:** with the default date an older test lead got no share; with the date moved to 2026-12-18 for under two minutes it gave Test Manager North one share (`KBS-L-RK70EXRG`, batch `KBS-M-CQC0MJ6V`), and the Advisor's paid ₹1,500 stayed the same. The date is back at 2026-12-19, and a wrongly written date is refused. That dummy share is still open to claim.
-  - **Not checked live:** the Manager's own sign-in: "My earnings" and "Share my code" in the app, the "My earnings" view and the code on the web, and the request, approval and payment of a share (covered by the API tests).
+  - **Live, as Admin:** with the default date an older test lead got no share; with the date moved to 2026-12-18 for under two minutes it gave Test Manager North one share (`KBS-L-RK70EXRG`, batch `KBS-M-CQC0MJ6V`), and the Advisor's paid ₹1,500 stayed the same. The date is back at 2026-12-19, and a wrongly written date is refused.
+  - **Whole flow passed on live (dummy data, real screens):** lead `KBS-L-52TQC35W` made in the app, bank file `KBS-M-3PJPMG5Q`, one payout for the Advisor and one share for the Manager. Advisor request `KBS-PR-6FG2XE86`: Manager and Admin approved, paid ₹1,200. Manager request `KBS-PR-MWF4JBZW` (two shares): Admin approved, paid ₹300. The Manager's app shows ₹300 and "Team shares: 2 of 2". No real money moved.
+  - **Found by that run and fixed:** a Manager's own request said "Manager approval pending", "Both approved" and "Paid only after both approvals", although only the Admin approves it.
+  - **Not checked live:** the "Share my code" button, and the Manager's own sign-in on the web.
   - **Owner to confirm:** the start date, if Managers were promised shares on older leads.
 
 - **Session 31 (payout bug, bug hunt, multi-user regression; owner request):** every fix below has a test that fails on the old code, except where marked.
