@@ -16,6 +16,7 @@ import { Text as RNText, View } from 'react-native';
 import { CopyValue, FieldRow, MetaLine, SectionCard, Timeline } from '@/components/advisor/parts';
 import { ShareButtons } from '@/components/share-buttons';
 import { ProvenanceChip, StatusTrio } from '@/components/status';
+import { humanize } from '@/components/team';
 import {
   AppBar,
   Appear,
@@ -328,7 +329,11 @@ function LeadView({ id }: { id: string }) {
             icon="wallet-outline"
             tone="success"
             title="Your earning"
-            subtitle="The bank reports the card as activated; the amount shows once paid"
+            subtitle={
+              l.payouts.every((p) => p.position === 'Paid')
+                ? undefined
+                : 'The bank reports the card as activated; the amount shows once paid'
+            }
           >
             {l.payouts.map((p) => (
               <KeyValue
@@ -391,7 +396,7 @@ function LeadView({ id }: { id: string }) {
                         {l.customerPanMasked ?? '—'}
                       </RNText>
                       <Badge
-                        label={l.panVerificationStatus.toLowerCase()}
+                        label={humanize(l.panVerificationStatus)}
                         variant={l.panVerificationStatus === 'VERIFIED' ? 'success' : 'warning'}
                         size="sm"
                       />
@@ -402,10 +407,7 @@ function LeadView({ id }: { id: string }) {
                   label="Location"
                   value={`${l.pincode} · ${l.city ?? '—'}, ${l.state ?? '—'}`}
                 />
-                <KeyValue
-                  label="Employment"
-                  value={l.employmentType.toLowerCase().replace(/_/g, ' ')}
-                />
+                <KeyValue label="Employment" value={humanize(l.employmentType)} />
                 <KeyValue
                   label="Annual income (ITR)"
                   value={`₹${l.annualIncomeItr.toLocaleString('en-IN')}`}

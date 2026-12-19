@@ -11,6 +11,7 @@ import { useCallback, useState } from 'react';
 import { Text as RNText, View } from 'react-native';
 
 import { SectionCard } from '@/components/advisor/parts';
+import { humanize } from '@/components/team';
 import {
   AppBar,
   Appear,
@@ -75,7 +76,9 @@ export default function Profile() {
           <View className="mt-4 flex-row flex-wrap gap-2">
             <View className="flex-row items-center gap-1.5 rounded-md bg-raised px-2 py-1">
               <Icon name="briefcase-outline" size={16} color={colors.subtle} />
-              <RNText className="font-medium text-xs text-ink">{user?.role ?? ''}</RNText>
+              <RNText className="font-medium text-xs text-ink">
+                {user?.role ? humanize(user.role) : ''}
+              </RNText>
             </View>
             {user ? (
               <View
@@ -122,12 +125,12 @@ export default function Profile() {
               title="Identity verification"
               subtitle={
                 p.identity.verifiedAt
-                  ? `verified ${formatDateTime(p.identity.verifiedAt)}`
+                  ? `Verified ${formatDateTime(p.identity.verifiedAt)}`
                   : 'Only the outcome and date are kept here'
               }
               right={
                 <Badge
-                  label={p.identity.status.toLowerCase().replace(/_/g, ' ')}
+                  label={humanize(p.identity.status)}
                   variant={
                     idStatus === 'VERIFIED'
                       ? 'success'
@@ -143,7 +146,7 @@ export default function Profile() {
               icon="people-outline"
               title={
                 p.reporting.parent
-                  ? `${p.reporting.parent.fullName} (${p.reporting.parent.role.toLowerCase()})`
+                  ? `${p.reporting.parent.fullName} (${humanize(p.reporting.parent.role)})`
                   : 'KBS (no manager)'
               }
               subtitle={`Reporting · Agent Code: ${p.reporting.agentCode ?? '—'}${p.reporting.since ? ` · since ${formatDateTime(p.reporting.since)}` : ''}`}

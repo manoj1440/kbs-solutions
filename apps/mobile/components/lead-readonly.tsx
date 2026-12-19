@@ -12,7 +12,7 @@ import { useCallback, useState } from 'react';
 import { Text as RNText, View } from 'react-native';
 
 import { ProvenanceChip, StatusTrio } from '@/components/status';
-import { TimelineItem } from '@/components/team';
+import { humanize, TimelineItem } from '@/components/team';
 import {
   AppBar,
   Appear,
@@ -174,10 +174,7 @@ export function ReadOnlyLeadView({ id }: { id: string }) {
                 />
               ) : null}
               {l.employmentType ? (
-                <KeyValue
-                  label="Employment"
-                  value={l.employmentType.toLowerCase().replace(/_/g, ' ')}
-                />
+                <KeyValue label="Employment" value={humanize(l.employmentType)} />
               ) : null}
               {l.annualIncomeItr != null ? (
                 <KeyValue
