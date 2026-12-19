@@ -1,7 +1,6 @@
 import {
   amountInput,
   ApiClientError,
-  newIdempotencyKey,
   digitsOnly,
   mobileInput,
   panInput,
@@ -176,14 +175,13 @@ function LeadNewForm({
     }
   };
 
-  // one key per draft: if the answer to a submit is lost, trying again returns the lead that was created
-  const [submitKey] = useState(newIdempotencyKey);
   const submit = async () => {
     if (!d) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.post<{ id: string; kbsRef: string }>(`/leads/drafts/${d.id}/submit`, {}, submitKey);
+      // the draft id is the idempotency key: if the answer is lost, trying again returns the lead that was created
+      const r = await api.post<{ id: string; kbsRef: string }>(`/leads/drafts/${d.id}/submit`, {}, d.id);
       onSubmitted();
       router.replace({
         pathname: '/(advisor)/lead-created',

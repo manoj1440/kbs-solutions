@@ -110,6 +110,11 @@ describe('F-204 expiry and reactivation / F-205 visibility', () => {
     await post('/training/sweep', admin.accessToken).expect(201);
     await post(`/telecallers/${a.telecallerId}/training/reactivate`, a.manager.accessToken).expect(409);
     expect((await prisma.user.findUniqueOrThrow({ where: { id: a.telecallerId } })).status).toBe('DEACTIVATED');
+    // nobody is locked out for good: the Admin restores the account, the deadline then applies, and the Manager gives a new window
+    await post(`/users/${a.telecallerId}/reactivate`, admin.accessToken).expect(201);
+    await post('/training/sweep', admin.accessToken).expect(201);
+    await post(`/telecallers/${a.telecallerId}/training/reactivate`, a.manager.accessToken).expect(201);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: a.telecallerId } })).status).toBe('ACTIVE');
   });
 
   it('F-202: an open attempt keeps its questions after the Admin publishes new ones', async () => {
