@@ -33,10 +33,10 @@ Admin (company owner)
 |---|---|---|
 | Advisor / FOS | **Yes** — the amount the Admin approved and Accounts paid, per request. Also a **referral share** on each activated card of an Advisor who joined with their code (one level), requested and paid the same way (owner decision, F-824) | REQ-17; F-824 |
 | Telecaller | **No** — "Monthly salary, no card-based payout claim"; a Telecaller's lead never creates a payout | REQ-03 §3.1, INV-05 |
-| Manager | On Advisors' cards: **no** — settled outside KBS (owner decision, F-822). On leads the Manager creates **themselves: yes**, paid through KBS like an Advisor (owner decision, F-823) | REQ-03, REQ-15, REQ-17; F-822, F-823 |
+| Manager | On Advisors' cards: **yes since 2026-12-19**, one share per activated card of a direct Advisor (F-825; before that settled outside KBS, F-822). On leads the Manager creates **themselves: yes**, paid through KBS like an Advisor (owner decision, F-823) | REQ-03, REQ-15, REQ-17; F-822, F-823 |
 | Admin, Accounts | No | — |
 
-**Owner decision (2026-11-15): the Manager's share is settled outside KBS; the product only has to show the Manager every
+**Replaced on 2026-12-19 by F-825. Owner decision (2026-11-15): the Manager's share is settled outside KBS; the product only has to show the Manager every
 lead per Advisor with full detail (F-822, checks S10-V, S13-M07…M10).**
 
 So "an amount also goes to the Manager under whom the FOS works" **is not a feature of this product today**. What the

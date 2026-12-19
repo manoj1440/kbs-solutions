@@ -188,5 +188,6 @@ Also: the Manager sees their own Agent Codes in the app; a failed SMS send retur
 - In-app money movement (REQ-17 §17.6).
 - Clawback/refund modules (REQ-17 §17.7).
 - Leaderboards, targets, incentives, TDS/GST statements (REQ-02 §2.2).
+- Multi-level upline commissions (REQ-02 §2.2). Deviation by owner decision: one share, one level up, for the Advisor (F-824) or Manager (F-825) whose code was used.
 - iOS build targets (kept possible by Expo, but not configured).
 - Any real vendor SDK until contracts exist; only ports + mocks.

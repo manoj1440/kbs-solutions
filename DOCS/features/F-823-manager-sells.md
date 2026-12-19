@@ -12,7 +12,7 @@ Not in the PRD (REQ-03 / REQ-15 give the Manager supervision only) — this is a
 | Leads | The same eight steps, same checks (PAN, card available at the pincode, declarations, duplicate mobile). The lead belongs to the Manager; its reporting person is the Admin. The apply link carries the Manager's own code. |
 | Bank file | Unchanged. An activated card on the Manager's own lead becomes one claimable card for the Manager. |
 | Payout approval | **No Manager step.** Nobody approves their own request and a Manager reports to the Admin, so the Admin alone approves and sets the amount; then Accounts pays into the Manager's verified account with reference + proof. Stored with the requester as "Manager approver" (`noManagerStep`) — no schema change. |
-| What the Manager is paid for | Only cards from leads **they created**. An Advisor's card is never the Manager's to claim — the Manager's share on Advisors' cards stays outside KBS (F-822). |
+| What the Manager is paid for | Only cards from leads **they created**. An Advisor's card is never the Manager's to claim — since 2026-12-19 the Manager also gets a share of their own on it (F-825). |
 | Who sees what | The Manager: own leads in "My sales"; own + team in Team leads (each row names its owner). Other Managers and the team's Advisors cannot open a Manager's lead. The Admin sees all, owner marked "Manager". |
 | Totals | A Manager's own sales count **with their team** (Manager dashboard, Admin → Managers row) and the Manager is a row of their own in their Advisors table and in Admin → Advisors (only once they have a lead). The "Advisors" head-count still counts Advisors only. |
 

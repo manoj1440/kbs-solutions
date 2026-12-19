@@ -1,5 +1,7 @@
 # F-822 Manager: every lead per Advisor, with full detail
 
+> **The decision that the Manager's share stays outside KBS was replaced by [F-825](./F-825-manager-team-share.md) on 2026-12-19.** It still holds for leads created before that date.
+
 Status: DONE (2026-11-15, session 28). Owner decision on UAT-01 finding F-1.
 
 ## Decision (owner, 2026-11-15)
