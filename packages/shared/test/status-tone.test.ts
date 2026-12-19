@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { activationBucket, AWAITING_MIS_UPDATE, decisionBucket, NOT_REPORTED, payoutStateLabel, payoutStateTone, statusTone, type StatusField } from '../src';
+import { activationBucket, AWAITING_BANK_UPDATE, decisionBucket, NOT_REPORTED, payoutStateLabel, payoutStateTone, statusTone, type StatusField } from '../src';
 
 const f = (display: string, value: string | null = null): StatusField => ({ display, value, raw: value, provenance: 'BANK_MIS', asOf: null }) as StatusField;
 
 describe('F-803 status tones (REQ-20 §20.2, VIEW-01)', () => {
   it('VIEW-01: "Not reported" and "Awaiting MIS Update" are different text and both neutral', () => {
-    expect(f(NOT_REPORTED).display).not.toBe(f(AWAITING_MIS_UPDATE).display);
+    expect(f(NOT_REPORTED).display).not.toBe(f(AWAITING_BANK_UPDATE).display);
     for (const k of ['stage', 'decision', 'activation'] as const) {
       expect(statusTone(k, f(NOT_REPORTED))).toBe('unknown');
-      expect(statusTone(k, f(AWAITING_MIS_UPDATE))).toBe('unknown');
+      expect(statusTone(k, f(AWAITING_BANK_UPDATE))).toBe('unknown');
     }
   });
   it('a reported Inprocess decision is not neutral (never confused with "Awaiting MIS Update")', () => {
