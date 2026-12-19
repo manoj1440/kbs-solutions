@@ -11,6 +11,7 @@ import {
   Card,
   Chip,
   EmptyState,
+  ErrorState,
   ErrorText,
   Icon,
   Input,
@@ -125,7 +126,7 @@ export default function CardCatalogue() {
           ),
         )}
       </ScrollView>
-      <ErrorText>{error}</ErrorText>
+      {ready ? <ErrorText>{error}</ErrorText> : null}
     </View>
   );
 
@@ -148,7 +149,9 @@ export default function CardCatalogue() {
         ListHeaderComponent={header}
         ListEmptyComponent={
           !ready ? (
-            error && !loading ? null : (
+            error && !loading ? (
+              <ErrorState message={error} onRetry={() => void load()} />
+            ) : (
               <SkeletonList rows={3} />
             )
           ) : (
