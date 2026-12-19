@@ -112,6 +112,7 @@ Each feature file is the unit of work: small enough for one session, fully trace
 | [F-825-manager-team-share.md](./F-825-manager-team-share.md) | F-825 A Manager's share when their Advisor's card is activated, paid through KBS (one level, start date) | Payouts | DONE | F-823, F-824 |
 | [F-826-mis-admin-only.md](./F-826-mis-admin-only.md) | F-826 MIS stays in the Admin panel: every other role reads the lead's status, never its source | Cross-cutting | DONE | F-408, F-816 |
 | [F-827-filter-skeletons.md](./F-827-filter-skeletons.md) | F-827 Skeletons while filtered results load, on every web page and app list | Cross-cutting | IN REVIEW | F-806, F-811 |
+| [F-828-cleaner-layouts.md](./F-828-cleaner-layouts.md) | F-828 Cleaner layouts, cards, tables and rows for every role | Cross-cutting | IN REVIEW | F-806, F-827 |
 | [F-901-ci-and-e2e.md](./F-901-ci-and-e2e.md) | F-901 CI hardening and end-to-end suites | Hardening | DONE | F-801, F-802 |
 | [F-902-malware-scanning.md](./F-902-malware-scanning.md) | F-902 Malware scanning adapter (ClamAV) | Hardening | DONE | F-108 |
 | [F-903-db-level-bank-status-protection.md](./F-903-db-level-bank-status-protection.md) | F-903 Database-level protection of bank-status tables | Hardening | DONE | F-505 |

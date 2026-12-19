@@ -2,7 +2,12 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-19, session 34)
+## Current state (as of 2026-12-19, session 35)
+
+- **Session 35 (F-828, owner request): cleaner layouts, cards, tables and rows for every role, web and app.** Problems found, rules and checks: `DOCS/features/F-828-cleaner-layouts.md`.
+  - **Where:** almost all of it is in shared pieces (`globals.css`, `components/ui/kit.tsx`, `components/data-table`, `components/status`; in the app `components/ui`, `status`, `team`), so new pages get it without extra work.
+  - **Also fixed:** Manager "Team calling" hid the Team activity table on desktop.
+  - **Tests:** web e2e 116 passed, 2 skipped; unit tests, types and lint pass.
 
 - **Session 34 (F-827, owner request): skeletons while filtered results load, on every web page and app list.** Design and how to mark new figures: `DOCS/features/F-827-filter-skeletons.md`.
   - **Web:** one hook in `WorkspaceShell` covers every Admin, Manager and Accounts page; the filters stay and the old rows and figures become placeholders of the same size until the new results arrive.
