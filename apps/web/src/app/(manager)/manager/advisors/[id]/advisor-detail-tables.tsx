@@ -167,15 +167,15 @@ export function AdvisorEntitlementsTable({ rows }: { rows: EntitlementDto[] }) {
       ),
     }),
     e.accessor('triggerFieldValue', {
-      header: 'Bank evidence',
+      header: 'Card activation',
       meta: { cellClassName: 'text-xs' },
       cell: ({ row }) => (
         <>
           <span className="font-mono break-words text-foreground">
-            {row.original.triggerField} = {row.original.triggerFieldValue}
+            {row.original.triggerFieldValue}
           </span>
           <div className="text-muted-foreground tabular-nums">
-            batch {row.original.evidence.batchRef} · {formatDate(row.original.eligibleAt)}
+            eligible {formatDate(row.original.eligibleAt)}
           </div>
         </>
       ),

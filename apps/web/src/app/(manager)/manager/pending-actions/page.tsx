@@ -1,4 +1,4 @@
-import { formatDateTime, type PendingAction } from '@kbs/shared';
+import { bankFieldLabel, formatDateTime, type PendingAction } from '@kbs/shared';
 import { CalendarClock, ClipboardList, FileSpreadsheet, UserRound } from 'lucide-react';
 import Link from 'next/link';
 
@@ -48,8 +48,7 @@ export default async function ManagerPendingActionsPage() {
                         <Badge variant="info">Follow-up task</Badge>
                       ) : (
                         <Badge variant="secondary" className="max-w-full whitespace-normal">
-                          Bank · {a.source.field}
-                          {a.source.batchRef ? ` · ${a.source.batchRef}` : ''}
+                          Bank · {bankFieldLabel(a.source.field)}
                         </Badge>
                       )}
                     </div>

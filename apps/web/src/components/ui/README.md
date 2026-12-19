@@ -61,7 +61,7 @@ Live examples with fixture data: `/dev/components`.
 
 Checks (dev, need web :3000 + api :4000): `node test/admin-shots.mjs <dir> 1440|390` (signed-in sweep, prints overflow), `node test/public-shots.mjs <dir>` (signed-out screens), `node test/contrast-check.mjs` (WCAG AA text contrast), `pnpm dlx impeccable detect src` (anti-patterns).
 
-Shell: no MIS clock since F-816 (bank status is a business rule, not a headline); `GET /mis/freshness` stays for the mobile Manager home. Web says bank status in plain words via `lib/bank-text.ts` (`bankText`, `AWAITING_BANK`).
+Shell: no MIS clock since F-816 (bank status is a business rule, not a headline); `GET /mis/freshness` is Admin only since F-826. Bank status reads in plain words everywhere via `@kbs/shared` (`AWAITING_BANK_UPDATE`, `PROVENANCE_LABEL`); shared components show the MIS batch only under `/admin`.
 
 ## Definition of done for a page (F-814)
 Tokens only · kit components only (no page-local `Stat`/`Panel`) · empty/loading/error/disabled states · 1440 and 390 screenshots with overflow 0 and no clipping · `pnpm dlx impeccable detect <files>` clean (impeccable.style, free) · e2e selectors unchanged (or spec updated in the same commit).

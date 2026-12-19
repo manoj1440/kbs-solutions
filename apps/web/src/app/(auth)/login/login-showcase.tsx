@@ -1,17 +1,17 @@
 /**
  * Login showcase (unslop, 2026-11): what KBS actually does, shown once — a lead whose stage and activation come from
- * the bank's MIS report, with the source tag that runs through the whole workspace. Example data only, aria-hidden.
+ * the bank, with the source tag that runs through the whole workspace. Example data only, aria-hidden.
  */
 
-const ROWS: { label: string; value: string; source: 'Bank MIS' | 'KBS operational' | 'KBS payment' }[] = [
-  { label: 'Application stage', value: 'Approved', source: 'Bank MIS' },
-  { label: 'Card activation', value: 'Active', source: 'Bank MIS' },
+const ROWS: { label: string; value: string; source: 'Bank' | 'KBS operational' | 'KBS payment' }[] = [
+  { label: 'Application stage', value: 'Approved', source: 'Bank' },
+  { label: 'Card activation', value: 'Active', source: 'Bank' },
   { label: 'Shared by', value: 'Advisor · Pune', source: 'KBS operational' },
   { label: 'Payout', value: 'Awaiting second approval', source: 'KBS payment' },
 ];
 
 const SOURCE_DOT: Record<(typeof ROWS)[number]['source'], string> = {
-  'Bank MIS': 'bg-provenance-bank-mis',
+  Bank: 'bg-provenance-bank-mis',
   'KBS operational': 'bg-provenance-kbs-operational',
   'KBS payment': 'bg-provenance-kbs-payment',
 };
@@ -34,7 +34,7 @@ export function LoginShowcase() {
       <div className="flex min-h-0 flex-1 flex-col justify-center gap-12 py-10">
         <div className="max-w-xl">
           <h1 className="text-[44px] leading-[1.08] font-medium tracking-[-0.02em] xl:text-[56px] xl:tracking-[-0.03em]">
-            Every lead, settled by the bank&apos;s own report
+            Every lead, from first call to payout
           </h1>
           <p className="mt-5 max-w-md text-lg leading-7 text-[#a1a1a6]">
             People, bank results and payouts for KBS telecallers, managers and advisors, in one workspace

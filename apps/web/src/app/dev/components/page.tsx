@@ -31,7 +31,7 @@ export default function ComponentGallery() {
       <Card>
         <CardHeader>
           <CardTitle>Bank status (Stage · Decision · Activation)</CardTitle>
-          <CardDescription>“Awaiting MIS Update” (never matched) and “Not reported” (bank left it blank) are different words, both neutral.</CardDescription>
+          <CardDescription>“Awaiting bank update” (never matched) and “Not reported” (bank left it blank) are different words, both neutral.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-3">
           {STATUS_SAMPLES.map((s) => (

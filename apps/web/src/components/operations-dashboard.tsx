@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { formatDateTime, formatInr } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, formatDateTime, formatInr } from '@kbs/shared';
 import {
   ArrowRight,
   BadgeIndianRupee,
@@ -26,7 +26,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Callout, EmptyState, Field, IconTile, Meter, SectionCard, selectClass, TONE, type Tone } from '@/components/ui/kit';
 import { apiFetch } from '@/lib/api';
-import { AWAITING_BANK, bankText } from '@/lib/bank-text';
 import { cn } from '@/lib/utils';
 
 interface Metric {
@@ -130,7 +129,7 @@ function SectionHeading({ id, icon, tone, title, description }: { id: string; ic
   );
 }
 
-const MUTED = new Set([AWAITING_BANK, 'Not reported']);
+const MUTED = new Set<string>([AWAITING_BANK_UPDATE, 'Not reported']);
 
 /** Horizontal bars with counts; labels are shown exactly as given (bank values verbatim). */
 function Bars({ rows, max, tone, empty, emptyIcon }: { rows: { key: string; label: string; count: number }[]; max?: number; tone: Tone; empty: string; emptyIcon: LucideIcon }) {
@@ -159,7 +158,7 @@ function Bars({ rows, max, tone, empty, emptyIcon }: { rows: { key: string; labe
 function DistCard({ title, d }: { title: string; d: Dist }) {
   return (
     <SectionCard icon={Landmark} tone="indigo" title={title} description={`As reported by the bank · ${d.denominator.value} ${d.denominator.label} · ${d.dateBasis}`}>
-      <Bars rows={d.buckets.map((b) => ({ key: b.value, label: bankText(b.value), count: b.count }))} max={d.denominator.value} tone="indigo" empty="No leads in this population." emptyIcon={Landmark} />
+      <Bars rows={d.buckets.map((b) => ({ key: b.value, label: b.value, count: b.count }))} max={d.denominator.value} tone="indigo" empty="No leads in this population." emptyIcon={Landmark} />
     </SectionCard>
   );
 }

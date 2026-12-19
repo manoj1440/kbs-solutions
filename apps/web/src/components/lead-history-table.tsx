@@ -1,6 +1,6 @@
 'use client';
 
-import { formatDateTime, type MisHistoryGroup } from '@kbs/shared';
+import { bankFieldLabel, formatDateTime, type MisHistoryGroup } from '@kbs/shared';
 
 import { columnHelper, DataTable } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
@@ -12,10 +12,10 @@ const CHANGE_LABEL: Record<string, string> = { SET: 'set', CHANGED: 'changed', C
 const c = columnHelper<Change>();
 
 const columns = c.columns([
-  c.accessor((x) => (x.field === '*' ? '(whole row)' : x.field), {
+  c.accessor((x) => (x.field === '*' ? '(whole row)' : bankFieldLabel(x.field)), {
     id: 'field',
     header: 'Field',
-    meta: { cellClassName: 'font-mono text-xs' },
+    meta: { cellClassName: 'text-xs' },
   }),
   c.accessor((x) => x.oldValue ?? '', {
     id: 'oldValue',

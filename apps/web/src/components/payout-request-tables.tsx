@@ -25,7 +25,8 @@ export interface RequestItem {
   triggerField: string;
   triggerFieldValue: string;
   rule: { name: string; version: number } | null;
-  evidence: { batchRef: string; uploadedAt: string };
+  /** `batchRef` is null for everyone but the Admin (F-826). */
+  evidence: { batchRef: string | null; uploadedAt: string };
   eligibleAt: string;
   priorRequests: { id: string; publicRef: string; state: string; submittedAt: string }[];
 }
@@ -59,6 +60,7 @@ const i = columnHelper<RequestItem>();
 
 /** F-604 itemised card events: bank evidence, rule/rate version, prior requests and warnings. */
 export function RequestItemsTable({ rows, leadBase }: { rows: RequestItem[]; leadBase?: string }) {
+  const showMis = leadBase?.startsWith('/admin') ?? false; // F-826
   const columns = i.columns([
     i.accessor((r) => r.lead.publicRef, {
       id: 'lead',
@@ -101,11 +103,10 @@ export function RequestItemsTable({ rows, leadBase }: { rows: RequestItem[]; lea
       meta: { cellClassName: 'text-xs whitespace-normal' },
       cell: ({ row }) => (
         <>
-          <code>{row.original.triggerField}</code> = “{row.original.triggerFieldValue}”
+          {showMis ? <code>{row.original.triggerField}</code> : 'Card activation'} = “{row.original.triggerFieldValue}”
           <div className="mt-0.5 text-2xs text-muted-foreground">
-            batch {row.original.evidence.batchRef} ·{' '}
-            {formatDateTime(row.original.evidence.uploadedAt)} · eligible{' '}
-            {formatDateTime(row.original.eligibleAt)}
+            {showMis ? `batch ${row.original.evidence.batchRef} · ${formatDateTime(row.original.evidence.uploadedAt)} · ` : ''}
+            eligible {formatDateTime(row.original.eligibleAt)}
           </div>
         </>
       ),

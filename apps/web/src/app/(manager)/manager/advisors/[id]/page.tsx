@@ -1,4 +1,4 @@
-import { formatDate, type LeadStatusRow } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, formatDate, type LeadStatusRow } from '@kbs/shared';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -45,7 +45,6 @@ import {
   SOURCE_LABEL,
 } from '@/lib/advisor-team';
 import { ApiError, apiFetch } from '@/lib/api';
-import { bankText } from '@/lib/bank-text';
 
 import { type AdvisorRequestRow, AdvisorLeadsTable, AdvisorRequestsTable, AdvisorEntitlementsTable } from './advisor-detail-tables';
 
@@ -104,7 +103,7 @@ function Dist({ title, d, icon }: { title: string; d: Distribution; icon: Lucide
       {d.buckets.length ? (
         <ul className="grid gap-3 text-sm">
           {d.buckets.map((b) => {
-            const muted = b.value === 'Awaiting MIS' || b.value === 'Not reported';
+            const muted = b.value === AWAITING_BANK_UPDATE || b.value === 'Not reported';
             return (
               <li key={b.value} className="grid gap-1.5">
                 <div className="flex items-baseline justify-between gap-3">
@@ -115,7 +114,7 @@ function Dist({ title, d, icon }: { title: string; d: Distribution; icon: Lucide
                         : 'min-w-0 font-mono text-ui break-words text-foreground'
                     }
                   >
-                    {bankText(b.value)}
+                    {b.value}
                   </span>
                   <span className="font-semibold text-foreground tabular-nums">{b.count}</span>
                 </div>

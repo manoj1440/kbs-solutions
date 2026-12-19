@@ -24,7 +24,8 @@ export interface EntitlementDto {
   advisor: { id: string; fullName: string };
   bank: { code: string; displayName: string };
   card: string;
-  evidence: { batchRef: string; uploadedAt: string };
+  /** `batchRef` is null for everyone but the Admin (F-826). */
+  evidence: { batchRef: string | null; uploadedAt: string };
   reviewReason: string | null;
   currentRequestId: string | null;
   createdAt: string;
@@ -32,8 +33,9 @@ export interface EntitlementDto {
 
 const c = columnHelper<EntitlementDto>();
 
-/** F-602 → F-813 entitlement table: exact bank value, rule version and evidencing batch on every row. */
+/** F-602 → F-813 entitlement table: exact bank value and rule version; the MIS batch behind it only in the Admin panel (F-826). */
 export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; leadBase: string }) {
+  const showMis = leadBase.startsWith('/admin');
   const columns = c.columns([
     c.accessor('state', {
       header: 'State',
@@ -87,7 +89,7 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
       meta: { cellClassName: 'text-xs' },
       cell: ({ row }) => (
         <>
-          <code>{row.original.triggerField}</code> = “{row.original.triggerFieldValue}”
+          {showMis ? <code>{row.original.triggerField}</code> : 'Card activation'} = “{row.original.triggerFieldValue}”
         </>
       ),
     }),
@@ -102,6 +104,8 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
       meta: { cellClassName: 'text-xs text-fg-2' },
       cell: ({ getValue }) => formatDateTime(getValue()),
     }),
+    ...(showMis
+      ? [
     c.accessor((r) => r.evidence.uploadedAt, {
       id: 'evidence',
       header: 'Evidence',
@@ -112,6 +116,8 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
         </>
       ),
     }),
+        ]
+      : []),
   ]);
   return (
     <DataTable

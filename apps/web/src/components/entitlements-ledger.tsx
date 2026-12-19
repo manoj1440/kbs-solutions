@@ -20,7 +20,7 @@ const STATES = ['', 'PENDING_HOLD', 'ELIGIBLE_AVAILABLE', 'RESERVED', 'PAID', 'U
 
 /**
  * F-602 → F-811 — entitlement ledger (REQ-17 §17.9: available = eligible − reserved − paid). Every row shows the exact
- * bank value, the rule version and the evidencing batch; the same figures serve Advisor, Manager, Admin and Accounts.
+ * bank value, the rule version; the same figures serve Advisor, Manager, Admin and Accounts.
  */
 export async function EntitlementsLedger({ basePath, leadBase, sp, title, selfId }: { basePath: string; leadBase: string; sp: { state?: string; bankId?: string; advisorId?: string; page?: string }; title: string; /** F-825: the Manager looking at the page; adds a view of what they are paid themselves */ selfId?: string }) {
   const qs = new URLSearchParams();

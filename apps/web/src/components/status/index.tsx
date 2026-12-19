@@ -1,8 +1,7 @@
 import type { Provenance, StatusField, StatusKind, StatusTone } from '@kbs/shared';
-import { formatDateTime, payoutStateLabel, payoutStateTone, statusTone } from '@kbs/shared';
+import { formatDateTime, payoutStateLabel, payoutStateTone, PROVENANCE_LABEL, statusTone } from '@kbs/shared';
 
 import { Badge } from '@/components/ui/badge';
-import { bankText, PROVENANCE_WEB } from '@/lib/bank-text';
 import { cn } from '@/lib/utils';
 
 /**
@@ -26,7 +25,7 @@ function StatusBadge({ kind, field, label }: { kind: StatusKind; field: StatusFi
       {label ? <span className="shrink-0 text-2xs font-medium text-muted-foreground">{label}:</span> : null}
       <span className={cn('size-1.5 shrink-0 -translate-y-px self-center rounded-full', TONE_DOT[statusTone(kind, field)])} aria-hidden="true" />
       <span title={field.raw ?? undefined} className="min-w-0 max-w-full truncate text-xs font-semibold text-foreground">
-        {bankText(field.display)}
+        {field.display}
       </span>
     </span>
   );
@@ -46,7 +45,7 @@ export function ProvenanceChip({ provenance, asOf, batchRef }: { provenance: Pro
   return (
     <span className={cn('inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-md px-2 py-0.5 text-2xs font-semibold ring-1 ring-inset', PROVENANCE_CLASS[provenance])}>
       <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-      {PROVENANCE_WEB[provenance]}
+      {PROVENANCE_LABEL[provenance]}
       {asOf ? <span className="opacity-80">· as of {formatDateTime(asOf)}</span> : null}
       {batchRef ? <span className="opacity-80">· {batchRef}</span> : null}
     </span>

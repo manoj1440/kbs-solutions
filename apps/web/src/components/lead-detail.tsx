@@ -36,14 +36,18 @@ export interface LeadDetailDto extends Omit<LeadStatusRow, 'bankReference'> {
 
 /**
  * F-408 — lead detail (REQ-11 §11.9): (A) customer + KBS activity, (B) bank references + latest raw snapshot,
- * (C) grouped bank remarks and Bank/KYC information, bank status history grouped by upload (REQ-14 §14.6), (D) payout.
+ * (C) grouped bank remarks and Bank/KYC information, bank status history (REQ-14 §14.6), (D) payout.
  * No timeline. F-814: DetailHeader + bank-status hero; bank fields left, people/KBS activity right, then bank status history
  * and payout full width; fields the bank left blank collapse behind a count (one click away, never dropped).
  */
 export async function LeadDetail({ id, backHref }: { id: string; backHref: string }) {
   const [d, h, ents] = await Promise.all([apiFetch<LeadDetailDto>(`/leads/${id}`), apiFetch<MisHistoryGroup[]>(`/leads/${id}/mis-history`), apiFetch<EntitlementDto[]>(`/payouts/entitlements?leadId=${id}`)]);
   const l = d.data;
+  // F-826: the batch, uploader and raw file columns belong to the Admin panel; everyone else reads the status itself
+  const showMis = backHref.startsWith('/admin');
   const bankCode = l.bank.code;
+  // an Admin reading a Manager page gets the Manager's view: real changes only
+  const history = showMis ? h.data : h.data.filter((g) => g.changes.some((x) => x.changeKind === 'SET' || x.changeKind === 'CHANGED'));
   const earlier = l.referenceHistory.filter((r) => r.supersededAt);
   const raw = Object.entries(l.bankStatus.raw ?? {});
   return (
@@ -105,7 +109,7 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
             </div>
             <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-4">
               <span className="max-w-full [&>span]:flex-wrap [&>span]:rounded-lg">
-                <ProvenanceChip provenance="BANK_MIS" asOf={l.lastMatchedAt} batchRef={l.bankStatus.lastMatchedBatchRef} />
+                <ProvenanceChip provenance="BANK_MIS" asOf={l.lastMatchedAt} batchRef={showMis ? l.bankStatus.lastMatchedBatchRef : null} />
               </span>
               <FreshnessLabel lastMatchedAt={l.lastMatchedAt} />
               {l.bankStatus.finalDecisionDate ? <span className="text-xs text-muted-foreground">Bank decision date {formatDateTime(l.bankStatus.finalDecisionDate)}</span> : null}
@@ -116,7 +120,7 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
         <div className="grid min-w-0 content-start gap-6">
-          <SectionCard icon={Landmark} tone="indigo" title="Bank references & latest snapshot" description="Exact values from the latest bank update for this lead." bodyClassName="grid gap-4 text-sm">
+          <SectionCard icon={Landmark} tone="indigo" title={showMis ? 'Bank references & latest snapshot' : 'Bank reference'} description={showMis ? 'Exact values from the latest bank update for this lead.' : 'The application number or reference the bank gave this customer.'} bodyClassName="grid gap-4 text-sm">
             <div className="rounded-xl border border-border bg-surface-muted p-3.5">
               <p className="text-2xs font-medium text-muted-foreground">Reference</p>
               <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -131,7 +135,7 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
               </div>
               {earlier.length ? <p className="mt-2 text-xs text-muted-foreground">Earlier: {earlier.map((r) => `${r.value} (${formatDateTime(r.at)})`).join(' · ')}</p> : null}
             </div>
-            {l.bankStatus.raw ? (
+            {!showMis ? null : l.bankStatus.raw ? (
               <FieldList
                 title="Bank column"
                 aside={`Value as received · ${raw.length} fields`}
@@ -209,25 +213,31 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
         icon={FileClock}
         tone="sky"
         title="Bank status history"
-        description="Each bank update: old → new value as the bank wrote it, the bank's event date and when it was uploaded."
+        description="Each change the bank reported: old → new value and the bank's own event date."
         bodyClassName="grid gap-5"
       >
-        {h.data.length === 0 ? (
+        {history.length === 0 ? (
           <EmptyState icon={FileClock} title="No bank update for this lead yet." />
         ) : (
-          h.data.map((g) => {
-            const changed = g.changes.filter((c) => c.changeKind === 'SET' || c.changeKind === 'CHANGED' || c.changeKind === 'ABSENT_FROM_BATCH');
+          history.map((g) => {
+            const changed = g.changes.filter((c) => c.changeKind === 'SET' || c.changeKind === 'CHANGED' || (showMis && c.changeKind === 'ABSENT_FROM_BATCH'));
             const quiet = g.changes.filter((c) => !changed.includes(c));
             return (
               <div key={g.batchId} className="grid gap-2.5">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-foreground">
-                  <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 font-mono text-xs text-sky-800 ring-1 ring-sky-100 ring-inset">{g.publicRef}</span>
-                  <span className="font-normal text-muted-foreground">
-                    · imported {formatDateTime(g.importedAt)} by {g.uploaderRole.toLowerCase()}
-                  </span>
+                  {showMis && g.publicRef ? (
+                    <>
+                      <span className="inline-flex items-center rounded-md bg-sky-50 px-2 py-0.5 font-mono text-xs text-sky-800 ring-1 ring-sky-100 ring-inset">{g.publicRef}</span>
+                      <span className="font-normal text-muted-foreground">
+                        · imported {formatDateTime(g.importedAt)} by {g.uploaderRole.toLowerCase()}
+                      </span>
+                    </>
+                  ) : (
+                    <>Updated {formatDateTime(g.importedAt)}</>
+                  )}
                 </p>
                 {changed.length === 0 ? <p className="text-sm text-muted-foreground">Identical repeat — no bank value changed in this batch.</p> : <LeadHistoryTable batchId={g.batchId} changes={changed} />}
-                {quiet.length ? (
+                {showMis && quiet.length ? (
                   <details className="group text-xs">
                     <summary className="cursor-pointer py-1 text-muted-foreground">
                       {quiet.filter((c) => c.changeKind === 'CONFIRMED_SAME').length} field(s) confirmed unchanged · {quiet.filter((c) => c.changeKind === 'REPORTED_BLANK').length} reported blank
@@ -255,7 +265,7 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
                 <span className="text-xs font-medium text-fg-2">{e.kind === 'REFERRAL' ? 'Referral share' : 'Card payout'} · {e.advisor?.fullName ?? ''}</span>
                 {e.amountInr ? <span className="text-base font-semibold tabular-nums">{formatInr(e.amountInr)}</span> : null}
                 <span className="min-w-0 text-xs text-muted-foreground">
-                  <code>{e.triggerField}</code> = “{e.triggerFieldValue}”{e.rule ? ` · ${e.rule.name} v${e.rule.version}` : ''} · eligible {formatDateTime(e.eligibleAt)} · evidence {e.evidence.batchRef}
+                  {showMis ? <code>{e.triggerField}</code> : 'Card activation'} = “{e.triggerFieldValue}”{e.rule ? ` · ${e.rule.name} v${e.rule.version}` : ''} · eligible {formatDateTime(e.eligibleAt)}{showMis ? ` · evidence ${e.evidence.batchRef}` : ''}
                 </span>
                 {e.reviewReason ? <span className="text-xs">{e.reviewReason}</span> : null}
               </li>

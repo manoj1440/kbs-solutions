@@ -1,7 +1,7 @@
 'use client';
 
 import type { LeadStatusRow } from '@kbs/shared';
-import { formatDate, formatDateTime } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, formatDate, formatDateTime } from '@kbs/shared';
 import { ArrowUpRight, ChevronDown, Columns3, LayoutList, ListChecks } from 'lucide-react';
 import Link from 'next/link';
 import { createContext, useContext, useState } from 'react';
@@ -17,7 +17,6 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, EmptyState, KeyValueGrid } from '@/components/ui/kit';
-import { AWAITING_BANK } from '@/lib/bank-text';
 
 const c = columnHelper<LeadStatusRow>();
 
@@ -144,7 +143,7 @@ export function LeadsTable({ rows, basePath, showAdvisor = false }: { rows: Lead
           </span>
         ) : (
           <span className="text-muted-foreground">
-            {row.original.matched ? 'Not reported' : AWAITING_BANK}
+            {row.original.matched ? 'Not reported' : AWAITING_BANK_UPDATE}
           </span>
         ),
     }),
@@ -230,7 +229,7 @@ export function LeadsTable({ rows, basePath, showAdvisor = false }: { rows: Lead
         containerClassName="rounded-none! border-0! lg:h-full lg:overflow-y-auto"
         initialSorting={[{ id: 'leadCreatedAt', desc: true }]}
         columnVisibility={columnVisibility}
-        renderSubRow={(row) => <RawPanel row={row.original} />}
+        renderSubRow={(row) => <RawPanel row={row.original} showMis={basePath.startsWith('/admin')} />}
         getSubRowId={(row) => `lead-details-${row.id}`}
         getRowProps={(row) => ({ 'data-collision': row.possibleCollision || undefined })}
         emptyRow={
@@ -245,8 +244,9 @@ export function LeadsTable({ rows, basePath, showAdvisor = false }: { rows: Lead
   );
 }
 
-function RawPanel({ row }: { row: LeadStatusRow }) {
-  const awaiting = row.matched ? 'Not reported' : AWAITING_BANK;
+/** `showMis`: the batch and the file's own column names, Admin panel only (F-826). */
+function RawPanel({ row, showMis }: { row: LeadStatusRow; showMis: boolean }) {
+  const awaiting = row.matched ? 'Not reported' : AWAITING_BANK_UPDATE;
   const blank = <em className="text-fg-3">blank</em>;
   return (
     <div className="grid gap-4 rounded-xl border border-border bg-card p-4 text-xs">
@@ -254,7 +254,7 @@ function RawPanel({ row }: { row: LeadStatusRow }) {
         <ProvenanceChip
           provenance="BANK_MIS"
           asOf={row.lastMatchedAt}
-          batchRef={row.stage.batchRef}
+          batchRef={showMis ? row.stage.batchRef : null}
         />
         {!row.matched ? (
           <span className="text-muted-foreground">
@@ -273,12 +273,12 @@ function RawPanel({ row }: { row: LeadStatusRow }) {
           [
             'Bank creation date',
             row.bankCreationDate.value
-              ? `${formatDateTime(row.bankCreationDate.value)} · ${row.bankCreationDate.source}`
+              ? `${formatDateTime(row.bankCreationDate.value)}${showMis ? ` · ${row.bankCreationDate.source}` : ''}`
               : awaiting,
           ],
-          ['CURRENT_STAGE (raw)', row.stage.raw ?? blank],
-          ['FINAL_DECISION (raw)', row.decision.raw ?? blank],
-          ['Card Activation Staus (raw)', row.activation.raw ?? blank],
+          [showMis ? 'CURRENT_STAGE (raw)' : 'Stage', row.stage.raw ?? blank],
+          [showMis ? 'FINAL_DECISION (raw)' : 'Decision', row.decision.raw ?? blank],
+          [showMis ? 'Card Activation Staus (raw)' : 'Card activation', row.activation.raw ?? blank],
           ['Bank reason preview', row.remarksPreview ?? <em className="text-fg-3">none reported</em>],
           [
             'Bank reference (KBS linkage)',

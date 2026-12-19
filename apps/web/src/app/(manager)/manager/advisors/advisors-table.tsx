@@ -1,6 +1,6 @@
 'use client';
 
-import { formatDate } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, formatDate } from '@kbs/shared';
 import { Users } from 'lucide-react';
 import Link from 'next/link';
 
@@ -8,7 +8,6 @@ import { columnHelper, DataTable } from '@/components/data-table';
 import { Button } from '@/components/ui/button';
 import { Avatar, EmptyState, humanize, Meter, StatusDot } from '@/components/ui/kit';
 import { type AdvisorTeamResponse, inr, REPORTING_LABEL } from '@/lib/advisor-team';
-import { bankText } from '@/lib/bank-text';
 
 type Row = AdvisorTeamResponse['rows'][number];
 
@@ -77,12 +76,12 @@ export function AdvisorsTable({ rows, qs }: { rows: Row[]; qs: string }) {
             <li key={b.value} className="flex items-baseline justify-between gap-3">
               <span
                 className={
-                  b.value === 'Awaiting MIS' || b.value === 'Not reported'
+                  b.value === AWAITING_BANK_UPDATE || b.value === 'Not reported'
                     ? 'text-muted-foreground'
                     : 'min-w-0 font-mono break-words text-fg-2'
                 }
               >
-                {bankText(b.value)}
+                {b.value}
               </span>
               <span className="font-medium text-foreground tabular-nums">{b.count}</span>
             </li>
