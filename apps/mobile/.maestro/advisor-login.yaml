@@ -23,7 +23,7 @@ env:
 - assertVisible: "Home"
 - tapOn: "Earnings"
 - assertVisible:
-    text: ".*bank MIS.*"
+    text: ".*As of .*"
 - tapOn: "Home"
 - tapOn: "Notifications.*"
 - assertVisible: "Notifications"

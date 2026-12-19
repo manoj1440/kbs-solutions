@@ -1,4 +1,4 @@
-import { ApiClientError, formatDateTime, type PendingAction } from '@kbs/shared';
+import { ApiClientError, bankFieldLabel, formatDateTime, type PendingAction } from '@kbs/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Text as RNText, RefreshControl, View } from 'react-native';
@@ -22,7 +22,7 @@ import {
 import { api } from '@/lib/api';
 import { colors } from '@/lib/theme';
 
-/** F-409 Pending Actions (REQ-11 §11.10): owner / what / source / date / CTA. Never invented from blank or generic MIS values. */
+/** F-409 Pending Actions (REQ-11 §11.10): owner / what / source / date / CTA. Never invented from blank or generic bank values. */
 export default function PendingActions() {
   const [items, setItems] = useState<PendingAction[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +129,7 @@ export default function PendingActions() {
                       </Muted>
                     </View>
                     <Badge
-                      label={task ? 'Follow-up task' : 'Bank MIS'}
+                      label={task ? 'Follow-up task' : 'Bank update'}
                       variant={task ? 'info' : 'secondary'}
                       size="sm"
                     />
@@ -145,7 +145,7 @@ export default function PendingActions() {
                       : `Owner: ${item.owner.name ?? '—'}`}{' '}
                     · {formatDateTime(item.date)}
                     {item.source.type === 'MIS_FIELD'
-                      ? ` · ${item.source.field}${item.source.batchRef ? ` · ${item.source.batchRef}` : ''}`
+                      ? ` · ${bankFieldLabel(item.source.field)}`
                       : ''}
                   </MetaLine>
                   {task && !item.doneAt ? (

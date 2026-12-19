@@ -61,7 +61,6 @@ export interface PayoutRequestDto {
     triggerField: string;
     triggerFieldValue: string;
     rule: { name: string; version: number } | null;
-    evidence: { batchRef: string; uploadedAt: string };
     eligibleAt: string;
     priorRequests: { id: string; publicRef: string; state: string; submittedAt: string }[];
   }[];
@@ -92,7 +91,7 @@ interface Approval {
 }
 
 /**
- * F-603/F-604 — the payout request screen (Advisor and Manager): itemised request with MIS evidence, the two approval rows,
+ * F-603/F-604 — the payout request screen (Advisor and Manager): itemised request with the bank's activation value, the two approval rows,
  * payment status, and the actions the viewer may take. Others decide while it is open: pull to refresh, and reload on return to the app.
  */
 export function PayoutRequestScreen({ id }: { id: string }) {
@@ -393,11 +392,10 @@ function PayoutRequestView({ id }: { id: string }) {
             </View>
             <View className="gap-1.5 rounded-lg bg-raised p-3">
               <View className="flex-row items-start gap-2">
-                {/* provenance dot — Bank MIS */}
+                {/* provenance dot — bank */}
                 <View className="mt-1.5 h-1.5 w-1.5 rounded-full bg-[#5B2BA3]" />
                 <Muted className="flex-1 text-xs">
-                  Bank MIS: activation “{i.triggerFieldValue}” · {i.evidence.batchRef} ·{' '}
-                  {formatDateTime(i.evidence.uploadedAt)}
+                  Bank reports the card as “{i.triggerFieldValue}”
                 </Muted>
               </View>
               <View className="flex-row items-start gap-2">

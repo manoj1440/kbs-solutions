@@ -157,7 +157,7 @@ function ManagerAdvisorView({ id }: { id: string }) {
             <SectionHeader title="Leads & payouts" />
             <View className="flex-row gap-3">
               <MetricTile className="flex-1" label="Leads created" m={row.leads.created} />
-              <MetricTile className="flex-1" label="Matched in MIS" m={row.leads.misMatched} />
+              <MetricTile className="flex-1" label="With bank status" m={row.leads.misMatched} />
             </View>
             <View className="flex-row gap-3">
               <MetricTile

@@ -37,4 +37,4 @@ env:
 - tapOn:
     text: "Open lead .*"
     index: 0
-- assertVisible: "Bank status \\(from MIS only\\)"
+- assertVisible: "Bank status"

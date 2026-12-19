@@ -56,8 +56,7 @@ interface LedgerRow {
   payableUnderRule: { name: string; version: number } | null;
   amountInr: number;
   eligibleAt: string;
-  evidence: { batchRef: string; uploadedAt: string };
-  request: { id: string; publicRef: string; state: string; submittedAt: string } | null;
+    request: { id: string; publicRef: string; state: string; submittedAt: string } | null;
   reviewReason: string | null;
 }
 interface Tot {
@@ -100,7 +99,7 @@ const POSITION_TONE: Record<
 };
 
 /**
- * F-603 Advisor payouts: ledger with §17.8 positions and totals (provenance: bank MIS + KBS rule), select eligible-available
+ * F-603 Advisor payouts: ledger with §17.8 positions and totals, select eligible-available
  * card events, review the itemised amount, submit one request (idempotent), and open past requests.
  */
 export default function Payouts() {
@@ -288,7 +287,7 @@ export default function Payouts() {
             <View className="border-t border-line pt-3">
               {ledger ? (
                 <MetaLine icon="business-outline">
-                  Bank MIS · as of {formatDateTime(ledger.asOf)}
+                  As of {formatDateTime(ledger.asOf)}
                 </MetaLine>
               ) : null}
             </View>
@@ -303,7 +302,7 @@ export default function Payouts() {
 
         <Appear index={2}>
           <Callout kind="neutral">
-            A card appears here once the bank MIS reports it activated.{' '}
+            A card appears here once the bank reports it activated.{' '}
             {isManager
               ? 'You also earn a share on the cards of Advisors who joined with your code. KBS approves your request, decides the amount and pays it.'
               : 'Your Manager approves your request, then KBS decides the amount and pays it.'}
@@ -336,7 +335,7 @@ export default function Payouts() {
             <EmptyState
               icon="wallet-outline"
               title="No payout entitlements yet"
-              body="They appear when a bank MIS reports the configured activation value for one of your leads."
+              body="They appear when the bank reports a card on one of your leads as activated."
             />
           ) : null}
           {ledger?.rows.map((row, i) => {
@@ -390,8 +389,8 @@ export default function Payouts() {
                     </View>
                   </View>
                   <Muted className="text-xs">
-                    App no. {row.bankReference?.value ?? '—'} · MIS {row.evidence.batchRef}
-                    {row.lastMatchedAt ? ` · ${formatDateTime(row.lastMatchedAt)}` : ''}
+                    App no. {row.bankReference?.value ?? '—'}
+                    {row.lastMatchedAt ? ` · updated ${formatDateTime(row.lastMatchedAt)}` : ''}
                   </Muted>
                   {row.request ? (
                     <MetaLine icon="paper-plane-outline">Request {row.request.publicRef}</MetaLine>

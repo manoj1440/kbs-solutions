@@ -290,7 +290,7 @@ export default function Welcome() {
             <CheckRow
               icon="pulse-outline"
               label="Track status"
-              sub="Status updates from the bank MIS"
+              sub="Follow every application in one place"
             />
             <CheckRow icon="cash-outline" label="Incentives" sub="Payouts on activated cards" />
           </View>

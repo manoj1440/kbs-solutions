@@ -1,5 +1,6 @@
 import {
   ApiClientError,
+  bankFieldLabel,
   formatDateTime,
   formatInr,
   type LeadStatusRow,
@@ -10,7 +11,7 @@ import {
 import * as Linking from 'expo-linking';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, Text as RNText, View } from 'react-native';
+import { Text as RNText, View } from 'react-native';
 
 import { CopyValue, FieldRow, MetaLine, SectionCard, Timeline } from '@/components/advisor/parts';
 import { ShareButtons } from '@/components/share-buttons';
@@ -68,9 +69,7 @@ interface LeadDetail extends Omit<LeadStatusRow, 'bankReference'> {
     matched: boolean;
     provenance: string;
     lastMatchedAt: string | null;
-    lastMatchedBatchRef: string | null;
     finalDecisionDate: string | null;
-    raw: Record<string, string> | null;
   };
   bankRemarks: { remarks: RemarkField[]; kyc: RemarkField[] };
   bankReference: {
@@ -106,13 +105,6 @@ interface RemarkField {
 
 type Tab = 'overview' | 'bank' | 'activity';
 
-const CHANGE_LABEL: Record<string, string> = {
-  SET: 'set',
-  CHANGED: 'changed',
-  CONFIRMED_SAME: 'confirmed unchanged',
-  REPORTED_BLANK: 'reported blank',
-  ABSENT_FROM_BATCH: 'absent from batch',
-};
 const EVENT_ICON: Record<OperationalEvent['kind'], IconName> = {
   LEAD_CREATED: 'add-circle-outline',
   LINK_SHARED: 'share-social-outline',
@@ -128,10 +120,9 @@ const SHARE_KIND: Record<string, string> = {
   BENEFIT_PDF: 'Benefit PDF',
   OFFICE_ID: 'Official ID',
 };
-const RAW_PREVIEW = 8;
 
 /**
- * F-408 lead detail: A customer + KBS activity, B references + raw snapshot, C bank remarks / KYC, MIS history by batch.
+ * F-408 lead detail: A customer + KBS activity, B bank status and references, C bank remarks / KYC and status history.
  * KBS activity is a chronological log only — never a bank-stage timeline (VIEW-02).
  */
 export default function LeadScreen() {
@@ -144,7 +135,6 @@ function LeadView({ id }: { id: string }) {
   const [l, setL] = useState<LeadDetail | null>(null);
   const [history, setHistory] = useState<MisHistoryGroup[]>([]);
   const [tab, setTab] = useState<Tab>('overview');
-  const [rawAll, setRawAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [ref, setRef] = useState('');
@@ -248,8 +238,6 @@ function LeadView({ id }: { id: string }) {
 
   const verified = l.bankReference.status === 'VERIFIED_BY_MIS_MATCH';
   const openTasks = l.followUps.filter((t) => !t.doneAt).length;
-  const rawEntries = l.bankStatus.raw ? Object.entries(l.bankStatus.raw) : [];
-  const rawShown = rawAll ? rawEntries : rawEntries.slice(0, RAW_PREVIEW);
   const earlierRefs = l.referenceHistory.filter((h) => h.supersededAt);
 
   return (
@@ -298,7 +286,7 @@ function LeadView({ id }: { id: string }) {
                       className="font-normal text-xs"
                       style={{ color: verified ? colors.success : colors.warning }}
                     >
-                      {verified ? 'Verified by MIS match' : 'Unverified'}
+                      {verified ? 'Verified' : 'Unverified'}
                     </RNText>
                   </View>
                 </View>
@@ -318,16 +306,14 @@ function LeadView({ id }: { id: string }) {
         </View>
       </Appear>
 
-      {/* Bank status — MIS only */}
+      {/* Bank status */}
       <Appear index={1}>
-        <SectionCard icon="business-outline" tone="info" title="Bank status (from MIS only)">
+        <SectionCard icon="business-outline" tone="info" title="Bank status">
           <StatusTrio stage={l.stage} decision={l.decision} activation={l.activation} />
           <ProvenanceChip provenance="BANK_MIS" asOf={l.lastMatchedAt} />
-          <MetaLine icon={l.bankStatus.matched ? 'sync-outline' : 'hourglass-outline'}>
-            {l.bankStatus.matched
-              ? `Exact values from bank MIS batch ${l.bankStatus.lastMatchedBatchRef ?? ''}.`
-              : 'No MIS row has matched this lead yet.'}
-          </MetaLine>
+          {l.bankStatus.matched ? null : (
+            <MetaLine icon="hourglass-outline">The bank has not reported a status yet.</MetaLine>
+          )}
           {l.remarksPreview ? (
             <View className="rounded-lg bg-raised px-3 py-2.5">
               <Muted className="text-[#737373]">“{l.remarksPreview}”</Muted>
@@ -342,7 +328,7 @@ function LeadView({ id }: { id: string }) {
             icon="wallet-outline"
             tone="success"
             title="Your earning"
-            subtitle="Card activated per the bank MIS; the amount shows once paid"
+            subtitle="The bank reports the card as activated; the amount shows once paid"
           >
             {l.payouts.map((p) => (
               <KeyValue
@@ -470,7 +456,7 @@ function LeadView({ id }: { id: string }) {
                 <View className="flex-row flex-wrap items-center justify-between gap-2 rounded-lg bg-raised px-3 py-2.5">
                   <CopyValue value={l.bankReference.value} />
                   <Badge
-                    label={verified ? 'Verified by MIS match' : 'Unverified'}
+                    label={verified ? 'Verified' : 'Unverified'}
                     variant={verified ? 'success' : 'warning'}
                     icon={verified ? 'shield-checkmark' : 'alert-circle-outline'}
                   />
@@ -564,49 +550,25 @@ function LeadView({ id }: { id: string }) {
             <SectionCard
               icon="layers-outline"
               tone="info"
-              title="MIS update history"
-              subtitle={
-                history.length
-                  ? `${history.length} batch(es)`
-                  : 'No MIS batch has matched this lead yet'
-              }
+              title="Status history"
+              subtitle={history.length ? undefined : 'No status change yet'}
             >
               {history.map((g, gi) => {
-                const changed = g.changes.filter(
-                  (c) =>
-                    c.changeKind === 'SET' ||
-                    c.changeKind === 'CHANGED' ||
-                    c.changeKind === 'ABSENT_FROM_BATCH',
-                );
-                const quiet = g.changes.length - changed.length;
                 return (
                   <View key={g.batchId} className="gap-2">
                     {gi ? <Divider /> : null}
                     <View className="flex-row items-center gap-2">
-                      <Icon name="cloud-upload-outline" size={16} color={colors.info} />
+                      <Icon name="time-outline" size={16} color={colors.info} />
                       <Text className="flex-1 font-medium text-sm">
-                        {g.publicRef} · imported {formatDateTime(g.importedAt)} by{' '}
-                        {g.uploaderRole.toLowerCase()}
+                        Updated {formatDateTime(g.importedAt)}
                       </Text>
                     </View>
-                    {changed.length === 0 ? (
-                      <Muted>Identical repeat — no bank value changed.</Muted>
-                    ) : null}
-                    {changed.map((c) => (
+                    {g.changes.map((c) => (
                       <View
                         key={`${g.batchId}-${c.field}`}
                         className="gap-1 rounded-lg bg-raised px-3 py-2.5"
                       >
-                        <View className="flex-row items-center justify-between gap-2">
-                          <Text className="flex-1 font-medium text-sm">
-                            {c.field === '*' ? '(whole row)' : c.field}
-                          </Text>
-                          <Badge
-                            label={CHANGE_LABEL[c.changeKind] ?? c.changeKind.toLowerCase()}
-                            variant={c.changeKind === 'ABSENT_FROM_BATCH' ? 'warning' : 'info'}
-                            size="sm"
-                          />
-                        </View>
+                        <Text className="font-medium text-sm">{bankFieldLabel(c.field)}</Text>
                         <Muted className="text-xs">
                           {c.oldValue ?? 'blank'} → {c.newValue ?? 'blank'}
                           {c.reportedEventDate
@@ -615,59 +577,9 @@ function LeadView({ id }: { id: string }) {
                         </Muted>
                       </View>
                     ))}
-                    {quiet ? (
-                      <Muted className="text-xs">
-                        {quiet} field(s) confirmed unchanged or reported blank
-                      </Muted>
-                    ) : null}
                   </View>
                 );
               })}
-            </SectionCard>
-          </Appear>
-          <Appear index={6}>
-            <SectionCard
-              icon="code-slash-outline"
-              tone="secondary"
-              title="Raw bank values"
-              subtitle={
-                l.bankStatus.raw
-                  ? `Batch ${l.bankStatus.lastMatchedBatchRef ?? ''}`
-                  : 'Awaiting MIS Update'
-              }
-            >
-              {l.bankStatus.raw ? (
-                <View>
-                  {rawShown.map(([k, v], i) => (
-                    <FieldRow
-                      key={k}
-                      label={k}
-                      value={v === '' ? '(blank)' : v}
-                      unknown={v === ''}
-                      last={i === rawShown.length - 1}
-                    />
-                  ))}
-                  {rawEntries.length > RAW_PREVIEW ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ expanded: rawAll }}
-                      onPress={() => setRawAll(!rawAll)}
-                      className="mt-2 h-11 flex-row items-center justify-center gap-1 rounded-lg bg-raised"
-                    >
-                      <RNText className="font-medium text-sm text-brand">
-                        {rawAll ? 'Show fewer fields' : `Show all ${rawEntries.length} fields`}
-                      </RNText>
-                      <Icon
-                        name={rawAll ? 'chevron-up' : 'chevron-down'}
-                        size={16}
-                        color={colors.brand}
-                      />
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : (
-                <Muted>No MIS row has matched this lead yet.</Muted>
-              )}
             </SectionCard>
           </Appear>
         </>

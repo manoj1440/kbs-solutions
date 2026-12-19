@@ -47,7 +47,7 @@ import {
 
 const AS_OF = '2026-09-20T10:30:00.000Z';
 const SAMPLES = [
-  { label: 'Never matched', field: misStatusField(null, false, null, null) },
+  { label: 'No bank status yet', field: misStatusField(null, false, null, null) },
   { label: 'Matched, blank cell', field: misStatusField('#N/A', true, AS_OF, 'KBS-M-DEMO1') },
   { label: 'Reported Inprocess', field: misStatusField('Inprocess', true, AS_OF, 'KBS-M-DEMO1') },
   {
@@ -83,7 +83,7 @@ const DIST = {
   buckets: [
     { value: 'Decisioned Cases', count: 3 },
     { value: 'VKYC Pending', count: 2 },
-    { value: 'Awaiting MIS', count: 2 },
+    { value: 'Awaiting bank update', count: 2 },
   ],
 };
 
@@ -226,7 +226,7 @@ function Gallery() {
         <View className="flex-row gap-3">
           <MetricTile
             className="flex-1"
-            label="MIS matched"
+            label="With bank status"
             m={{ value: 6, denominator: { label: 'leads', value: 7 }, source: 'BANK_MIS' }}
           />
           <MetricTile

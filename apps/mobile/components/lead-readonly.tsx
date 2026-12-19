@@ -1,5 +1,6 @@
 import {
   ApiClientError,
+  bankFieldLabel,
   formatDateTime,
   formatInr,
   type LeadStatusRow,
@@ -22,7 +23,6 @@ import {
   AppBar,
   Appear,
   Avatar,
-  Badge,
   Callout,
   Card,
   ErrorState,
@@ -51,7 +51,7 @@ interface LeadDetail extends Omit<LeadStatusRow, 'bankReference'> {
   city: string | null;
   state: string | null;
   operationalEvents: OperationalEvent[];
-  bankStatus: { matched: boolean; lastMatchedBatchRef: string | null };
+  bankStatus: { matched: boolean };
   bankRemarks: { remarks: RemarkField[]; kyc: RemarkField[] };
   bankReference: { value: string | null; status?: string; label?: string };
   panVerificationStatus?: string;
@@ -67,12 +67,6 @@ interface LeadDetail extends Omit<LeadStatusRow, 'bankReference'> {
     request: { publicRef: string; paidAt: string | null; cardCount?: number } | null;
   }[];
 }
-const CHANGE_LABEL: Record<string, string> = {
-  SET: 'set',
-  CHANGED: 'changed',
-  ABSENT_FROM_BATCH: 'absent from batch',
-};
-
 function Fields({
   title,
   rows,
@@ -104,11 +98,7 @@ function Fields({
 }
 
 /**
- * F-315 / F-824: read-only lead view (Manager; and an Advisor reading a lead of an Advisor who used their code) — the Manager checks the Advisor's lead and its real MIS values.
- * Reference entry, link actions and follow-up tasks stay with the Advisor (F-407 / F-409).
- */
-/**
- * Read-only lead: customer, the three bank fields, bank columns and history, KBS activity and the payout position.
+ * Read-only lead: customer, the three bank fields, bank remarks and status history, KBS activity and the payout position.
  * Used by the Manager (F-315) and by an Advisor for the leads of Advisors who signed up with their code (F-824).
  * Reference entry, link actions and follow-ups stay with the lead's own Advisor.
  */
@@ -179,16 +169,14 @@ export function ReadOnlyLeadView({ id }: { id: string }) {
 
           <Appear index={1}>
             <Card className="gap-2.5">
-              <Text className="font-medium text-base">Bank status (from MIS only)</Text>
+              <Text className="font-medium text-base">Bank status</Text>
               <StageBadge field={l.stage} />
               <DecisionBadge field={l.decision} />
               <ActivationBadge field={l.activation} />
               <ProvenanceChip provenance="BANK_MIS" asOf={l.lastMatchedAt} />
-              <Muted className="text-xs">
-                {l.bankStatus.matched
-                  ? `Exact values from bank MIS batch ${l.bankStatus.lastMatchedBatchRef ?? ''}.`
-                  : 'No MIS row has matched this lead yet.'}
-              </Muted>
+              {l.bankStatus.matched ? null : (
+                <Muted className="text-xs">The bank has not reported a status yet.</Muted>
+              )}
             </Card>
           </Appear>
 
@@ -248,7 +236,7 @@ export function ReadOnlyLeadView({ id }: { id: string }) {
 
           <Appear index={3} className="gap-4">
             <Fields
-              title="Bank reason / remarks (verbatim)"
+              title="Bank reason / remarks"
               icon="chatbox-ellipses-outline"
               rows={l.bankRemarks.remarks}
             />
@@ -260,45 +248,26 @@ export function ReadOnlyLeadView({ id }: { id: string }) {
           </Appear>
 
           <Appear index={4} className="gap-3">
-            <SectionHeader title="MIS update history" />
+            <SectionHeader title="Status history" />
             <Card>
-              {history.length === 0 ? <Muted>No MIS batch has matched this lead yet.</Muted> : null}
+              {history.length === 0 ? <Muted>No status change yet.</Muted> : null}
               {history.map((g, gi) => {
-                const changed = g.changes.filter(
-                  (c) =>
-                    c.changeKind === 'SET' ||
-                    c.changeKind === 'CHANGED' ||
-                    c.changeKind === 'ABSENT_FROM_BATCH',
-                );
                 return (
                   <TimelineItem
                     key={g.batchId}
-                    icon="document-attach-outline"
+                    icon="time-outline"
                     tone="default"
-                    title={g.publicRef}
-                    meta={`imported ${formatDateTime(g.importedAt)}`}
+                    title={`Updated ${formatDateTime(g.importedAt)}`}
                     last={gi === history.length - 1}
                   >
-                    {changed.length === 0 ? (
-                      <Muted className="mt-1 text-xs">
-                        Identical repeat — no bank value changed.
-                      </Muted>
-                    ) : null}
-                    {changed.map((c) => (
+                    {g.changes.map((c) => (
                       <View
                         key={`${g.batchId}-${c.field}`}
                         className="mt-2 gap-1 rounded-xl bg-raised px-3 py-2"
                       >
-                        <View className="flex-row flex-wrap items-center gap-2">
-                          <RNText className="font-medium text-xs text-ink">
-                            {c.field === '*' ? '(whole row)' : c.field}
-                          </RNText>
-                          <Badge
-                            label={CHANGE_LABEL[c.changeKind] ?? c.changeKind.toLowerCase()}
-                            variant={c.changeKind === 'ABSENT_FROM_BATCH' ? 'warning' : 'info'}
-                            size="sm"
-                          />
-                        </View>
+                        <RNText className="font-medium text-xs text-ink">
+                          {bankFieldLabel(c.field)}
+                        </RNText>
                         <View className="flex-row flex-wrap items-center gap-1.5">
                           <Muted className="text-xs">{c.oldValue ?? 'blank'}</Muted>
                           <Icon name="arrow-forward" size={16} color={colors.subtle} />

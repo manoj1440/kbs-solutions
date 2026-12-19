@@ -69,8 +69,8 @@ function AdvisorCard({ r, index }: { r: AdvisorTeamRow; index: number }) {
         </View>
         <View className="flex-row rounded-lg bg-raised py-2">
           <Mini label="Leads" value={r.leads.created.value} />
-          <Mini label="Matched in MIS" value={r.leads.misMatched.value} />
-          <Mini label="Awaiting MIS" value={r.leads.awaitingMis.value} last />
+          <Mini label="With bank status" value={r.leads.misMatched.value} />
+          <Mini label="Awaiting bank" value={r.leads.awaitingMis.value} last />
         </View>
         <View className="flex-row items-start gap-2">
           <Icon name="wallet-outline" size={16} color={colors.subtle} style={{ marginTop: 0 }} />
@@ -93,7 +93,7 @@ function AdvisorCard({ r, index }: { r: AdvisorTeamRow; index: number }) {
   );
 }
 
-/** F-315 (Manager mobile): Advisors reporting to me with leads, bank MIS results and payout position — same API as web. */
+/** F-315 (Manager mobile): Advisors reporting to me with leads, bank results and payout position — same API as web. */
 export default function ManagerAdvisors() {
   const [rows, setRows] = useState<AdvisorTeamRow[]>([]);
   const [note, setNote] = useState<string | null>(null);
@@ -146,7 +146,7 @@ export default function ManagerAdvisors() {
         ListHeaderComponent={
           <View className="gap-3">
             <Muted className="px-1 text-xs text-[#737373]">
-              {note ?? 'Leads, bank MIS results and payouts for Advisors reporting to you'}
+              {note ?? 'Leads, bank results and payouts for Advisors reporting to you'}
             </Muted>
             {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
             {!loaded ? <SkeletonList rows={3} /> : null}

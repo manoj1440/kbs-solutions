@@ -61,12 +61,12 @@ interface Filters {
 const SORT_LABEL: Record<(typeof LEAD_SORTS)[number], string> = {
   createdAt_desc: 'Newest',
   createdAt_asc: 'Oldest',
-  lastMatchedAt_desc: 'Latest MIS',
-  lastMatchedAt_asc: 'Stalest MIS',
+  lastMatchedAt_desc: 'Latest update',
+  lastMatchedAt_asc: 'Oldest update',
   customer_asc: 'A→Z',
 };
 const FRESH_LABEL: Record<(typeof MIS_FRESHNESS)[number], string> = {
-  never: 'Never matched',
+  never: 'No update yet',
   recent: 'Last 7 days',
   older7d: '> 7 days',
   older30d: '> 30 days',
@@ -76,7 +76,7 @@ const countActive = (f: Filters) =>
   Object.entries(f).filter(([k, v]) => k !== 'sort' && v).length +
   (f.sort !== 'createdAt_desc' ? 1 : 0);
 
-/** F-408 My Leads: search by name / mobile / reference, filter sheet (issuer, card, stage, decision, activation, MIS freshness, actionable), sort. */
+/** F-408 My Leads: search by name / mobile / reference, filter sheet (issuer, card, stage, decision, activation, last update, actionable), sort. */
 export default function Leads() {
   const [rows, setRows] = useState<LeadStatusRow[]>([]);
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -188,13 +188,13 @@ export default function Leads() {
           onPress={() => quick('actionable', 'true')}
         />
         <Chip
-          label="Never matched"
+          label="Awaiting bank update"
           icon="hourglass-outline"
           active={f.misFreshness === 'never'}
           onPress={() => quick('misFreshness', 'never')}
         />
         <Chip
-          label="MIS last 7 days"
+          label="Updated in last 7 days"
           icon="sync-outline"
           active={f.misFreshness === 'recent'}
           onPress={() => quick('misFreshness', 'recent')}
@@ -368,7 +368,7 @@ export default function Leads() {
               />
             ))}
           </ChipGroup>
-          <ChipGroup label="MIS freshness">
+          <ChipGroup label="Last update">
             {MIS_FRESHNESS.map((m) => (
               <Chip
                 key={m}
@@ -425,7 +425,7 @@ export default function Leads() {
               ).map(([k, label, values]) => (
                 <ChipGroup key={k} label={label}>
                   <Chip
-                    label="Awaiting MIS Update"
+                    label="Awaiting bank update"
                     active={draftF[k] === FILTER_AWAITING}
                     onPress={() => toggle(k, FILTER_AWAITING)}
                   />

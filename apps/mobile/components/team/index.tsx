@@ -1,4 +1,4 @@
-import { type Distribution } from '@kbs/shared';
+import { AWAITING_BANK_UPDATE, type Distribution } from '@kbs/shared';
 import type { ReactNode } from 'react';
 import { Text as RNText, View } from 'react-native';
 
@@ -16,10 +16,10 @@ export const SOURCE_LABEL: Record<string, string> = {
   KBS_CALLING: 'KBS calling',
   KBS_SHARING: 'share log',
   KBS_LEADS: 'KBS leads',
-  BANK_MIS: 'bank MIS',
+  BANK_MIS: 'bank',
   KBS_PAYOUT_LEDGER: 'payout ledger',
 };
-/** Source dot — the provenance colours (bank MIS / KBS payment / KBS operational), same as `ProvenanceChip`. */
+/** Source dot — the provenance colours (bank / KBS payment / KBS operational), same as `ProvenanceChip`. */
 const SOURCE_DOT: Record<string, string> = {
   BANK_MIS: '#5B2BA3',
   KBS_PAYOUT_LEDGER: '#246B47',
@@ -35,7 +35,7 @@ export interface MetricLike {
 
 const inr = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
-/** "₹1,500 · of 7 · bank MIS" — the meta line under a metric, identical wording to the pre-F-805 tiles. */
+/** "₹1,500 · of 7 · bank" — the meta line under a metric, identical wording to the pre-F-805 tiles. */
 export function metricMeta(m: MetricLike, money?: boolean) {
   return `${money && m.amountInr !== undefined ? `${inr(m.amountInr)} · ` : ''}${m.denominator ? `of ${m.denominator.value} · ` : ''}${SOURCE_LABEL[m.source] ?? m.source}`;
 }
@@ -170,7 +170,7 @@ export function HeroTile({
   );
 }
 
-/** Bank MIS distribution (values verbatim). Bars are one neutral colour — they show counts, never a success/failure judgement. */
+/** Bank status distribution (values verbatim). Bars are one neutral colour — they show counts, never a success/failure judgement. */
 export function DistributionCard({
   title,
   icon,
@@ -187,11 +187,11 @@ export function DistributionCard({
       <View>
         <RNText className="font-medium text-base text-ink">{title}</RNText>
         <RNText className="font-normal text-xs text-[#737373] tabular-nums">
-          Bank MIS · {d.denominator.value} leads
+          As reported by the bank · {d.denominator.value} leads
         </RNText>
       </View>
       {d.buckets.map((b) => {
-        const soft = b.value === 'Awaiting MIS' || b.value === 'Not reported';
+        const soft = b.value === AWAITING_BANK_UPDATE || b.value === 'Not reported';
         return (
           <View key={b.value} accessibilityLabel={`${b.value}: ${b.count}`} className="gap-1">
             <View className="flex-row items-center justify-between gap-2">

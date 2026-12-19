@@ -10,7 +10,7 @@ import { withBank } from '@/lib/cards';
 
 /**
  * F-506 — compact mobile lead row (REQ-14 §14.3), restyled in F-805: customer + bank/card; KBS ref + bank ref if known;
- * three distinct Stage / Decision / Activation cells (even when unknown); last MIS matched time; truncated bank reason.
+ * three distinct Stage / Decision / Activation cells (even when unknown); last update time; truncated bank reason.
  * Never a single overloaded success/failed chip.
  */
 export function LeadRow({ row, onPress }: { row: LeadStatusRow; onPress: () => void }) {
@@ -52,12 +52,12 @@ export function LeadRow({ row, onPress }: { row: LeadStatusRow; onPress: () => v
       </View>
       <StatusTrio stage={row.stage} decision={row.decision} activation={row.activation} />
       <View className="flex-row items-center gap-1.5">
-        {/* provenance dot — Bank MIS */}
+        {/* provenance dot — bank */}
         <View className="h-1.5 w-1.5 rounded-full bg-[#5B2BA3]" />
         <Muted className="flex-1 text-xs text-[#737373]" numberOfLines={1}>
           {row.lastMatchedAt
-            ? `Last matched MIS: ${formatDateTime(row.lastMatchedAt)}`
-            : 'Never matched to a bank MIS row'}
+            ? `Last updated ${formatDateTime(row.lastMatchedAt)}`
+            : 'No bank update yet'}
         </Muted>
       </View>
       {row.remarksPreview ? (

@@ -157,7 +157,7 @@ export default function PerformanceScreen() {
                 value={String(a.AWAITING_REFERENCE)}
               />
             </View>
-            <Muted>Add the application number so the bank MIS can find the customer</Muted>
+            <Muted>Add the application number so the bank status can appear here</Muted>
           </Appear>
 
           <Appear index={3} className="gap-3">

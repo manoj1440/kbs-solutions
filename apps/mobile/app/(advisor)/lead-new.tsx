@@ -525,7 +525,7 @@ function LeadNewForm({
                 </View>
               </View>
               <Callout kind="info">
-                This creates a KBS lead only; bank status will appear after MIS upload.
+                This creates a KBS lead only. The bank status appears once the bank reports it.
               </Callout>
             </>
           ),

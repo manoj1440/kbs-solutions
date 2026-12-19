@@ -31,8 +31,8 @@ const NEXT: { icon: IconName; title: string; body: string }[] = [
   },
   {
     icon: 'business-outline',
-    title: 'Bank status after MIS upload',
-    body: 'Stage, decision and activation appear only from the bank MIS.',
+    title: 'Bank status appears here',
+    body: 'Stage, decision and activation show once the bank reports them.',
   },
 ];
 
@@ -110,7 +110,7 @@ export default function LeadCreated() {
 
       <Appear index={4}>
         <Callout kind="info">
-          This creates a KBS lead only; bank status will appear after MIS upload.
+          This creates a KBS lead only. The bank status appears once the bank reports it.
         </Callout>
       </Appear>
 
@@ -128,8 +128,7 @@ export default function LeadCreated() {
             onShared={() => void api.post(`/leads/${id}/link/share`, {}).catch(() => undefined)}
           />
           <Muted>
-            Shared as KBS activity. It never changes the bank status — that comes only from the MIS
-            upload.
+            Shared as KBS activity. It never changes the bank status.
           </Muted>
         </SectionCard>
       </Appear>

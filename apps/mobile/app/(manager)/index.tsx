@@ -1,10 +1,4 @@
-import {
-  ApiClientError,
-  formatInr,
-  type MisFreshness,
-  type PendingAction,
-  type UserSummary,
-} from '@kbs/shared';
+import { ApiClientError, formatInr, type PendingAction, type UserSummary } from '@kbs/shared';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, Text as RNText, View } from 'react-native';
@@ -36,7 +30,7 @@ import {
   Text,
   HeroCard,
 } from '@/components/ui';
-import { ago, TodayCard, todayLabel } from '@/components/today';
+import { TodayCard, todayLabel } from '@/components/today';
 import { api } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { colors } from '@/lib/theme';
@@ -68,9 +62,6 @@ interface CallerRow {
   followUpsDue: number;
 }
 
-/** MIS older than this reads as stale (amber dot) — the point where the web MIS clock switches to a date. */
-const MIS_STALE_DAYS = 7;
-
 /** Hero meta line: where the number comes from, plus its denominator when there is one. */
 function HeroMeta({ m }: { m: M }) {
   return (
@@ -80,39 +71,6 @@ function HeroMeta({ m }: { m: M }) {
         <RNText className="font-normal text-xs text-white/60 tabular-nums">
           · of {m.denominator.value}
         </RNText>
-      ) : null}
-    </View>
-  );
-}
-
-/** F-815: how old the bank numbers are — one line per bank, amber when stale. Bank values come from MIS only. */
-function MisFreshnessLine({ mis }: { mis: MisFreshness }) {
-  // the internal bank (code KBS) is never shown or counted — cards are bank-independent
-  const banks = mis.banks.filter((b) => b.bankCode !== 'KBS');
-  const applied = banks.filter((b) => b.lastAppliedAt);
-  const none = banks.length - applied.length;
-  if (applied.length === 0) return null; // nothing to report yet — no stray icon
-  return (
-    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 px-1">
-      <Icon name="time-outline" size={16} color={colors.subtle} />
-      {applied.map((b) => {
-        const stale =
-          new Date(mis.asOf).getTime() - new Date(b.lastAppliedAt!).getTime() >
-          MIS_STALE_DAYS * 86_400_000;
-        return (
-          <View key={b.bankCode} className="flex-row items-center gap-1.5">
-            <View
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: stale ? colors.warning : colors.success }}
-            />
-            <Muted className="text-xs">
-              {b.bankName} MIS · {ago(b.lastAppliedAt!)}
-            </Muted>
-          </View>
-        );
-      })}
-      {none && applied.length ? (
-        <Muted className="text-xs">{`+${none} bank${none === 1 ? '' : 's'} with no MIS yet`}</Muted>
       ) : null}
     </View>
   );
@@ -169,7 +127,6 @@ export default function ManagerHome() {
   const [awaiting, setAwaiting] = useState<{ rows: AwaitingRow[]; total: number } | null>(null);
   const [pending, setPending] = useState<PendingAction[] | null>(null);
   const [callers, setCallers] = useState<CallerRow[] | null>(null);
-  const [mis, setMis] = useState<MisFreshness | null>(null);
   const [mine, setMine] = useState<MyLedger | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -178,12 +135,11 @@ export default function ManagerHome() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
-    // F-815 Today + MIS freshness: own lists, so a failure shows on its row instead of blanking the home.
+    // F-815 Today: own lists, so a failure shows on its row instead of blanking the home.
     const extra = Promise.allSettled([
       api.get<AwaitingRow[]>('/payouts/requests?awaitingMe=true&pageSize=3'),
       api.get<PendingAction[]>('/pending-actions'),
       api.get<{ telecallers: CallerRow[] }>('/calling/team/overview'),
-      api.get<MisFreshness>('/mis/freshness'),
       api.get<MyLedger>('/payouts/me/ledger'),
     ]);
     try {
@@ -196,7 +152,7 @@ export default function ManagerHome() {
     } catch (e) {
       setError(e instanceof ApiClientError ? e.message : 'Could not load your team.');
     }
-    const [aw, pa, ov, mf, my] = await extra;
+    const [aw, pa, ov, my] = await extra;
     setAwaiting(
       aw.status === 'fulfilled'
         ? {
@@ -213,7 +169,6 @@ export default function ManagerHome() {
             .sort((a, b) => b.followUpsDue - a.followUpsDue)
         : null,
     );
-    setMis(mf.status === 'fulfilled' ? mf.value.data : null);
     setMine(my.status === 'fulfilled' ? my.value.data : null);
     setLoading(false);
     setLoaded(true);
@@ -454,7 +409,7 @@ export default function ManagerHome() {
                     />
                     <MetricTile
                       className="flex-1"
-                      label="MIS matched"
+                      label="With bank status"
                       m={s.advisors.leads.misMatched}
                     />
                   </View>
@@ -472,7 +427,6 @@ export default function ManagerHome() {
                       money
                     />
                   </View>
-                  {mis ? <MisFreshnessLine mis={mis} /> : null}
                 </Appear>
               ) : null}
 

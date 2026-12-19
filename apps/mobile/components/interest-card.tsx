@@ -19,7 +19,7 @@ import { withBank } from '@/lib/cards';
 
 type RefKind = 'APPLICATION_NO' | 'APPLICATION_REFERENCE_NUMBER' | 'OTHER';
 
-/** `GET /calling/interests` row (A21). Bank values are exactly what the MIS reported; null = not reported. */
+/** `GET /calling/interests` row (A21). Bank values are exactly what the bank reported; null = not reported. */
 export interface InterestView {
   id: string;
   at: string;
@@ -47,7 +47,7 @@ const STAGE: Record<InterestView['stage'], { label: (i: InterestView) => string;
 
 /**
  * A21: one calling interest (a Telecaller "lead"). After the customer applies, the Telecaller types the bank application number
- * exactly as the bank shows it; the next MIS upload that carries it updates this card. Locked once the MIS has verified it.
+ * exactly as the bank shows it; the bank status then appears on this card. Locked once verified.
  */
 export function InterestCard({
   interest,
@@ -115,7 +115,7 @@ export function InterestCard({
             label="Card activation"
             value={interest.bankStatus.cardActivationStatus ?? 'Not reported'}
           />
-          <Muted>Bank MIS · {formatDateTime(interest.bankStatus.asOf)}</Muted>
+          <Muted>Last updated {formatDateTime(interest.bankStatus.asOf)}</Muted>
         </View>
       ) : null}
 
@@ -123,7 +123,7 @@ export function InterestCard({
         <View className="flex-row items-center justify-between gap-3">
           <Muted className="flex-1">
             Reference {interest.reference.value} ·{' '}
-            {interest.reference.verified ? 'verified by bank MIS' : 'not yet in a bank MIS'}
+            {interest.reference.verified ? 'verified' : 'awaiting bank update'}
           </Muted>
           {!interest.reference.verified ? (
             <Button title="Correct" variant="ghost" size="sm" onPress={() => setEditing(true)} />
