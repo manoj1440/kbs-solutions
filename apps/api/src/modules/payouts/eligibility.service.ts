@@ -125,12 +125,12 @@ export class PayoutEligibilityService {
   }
 
   /**
-   * F-824 (owner decision: pay through KBS): the Advisor this lead's Advisor reported to WHEN THE LEAD WAS CREATED gets
-   * a claimable share on the same activated card — one level, an Advisor only (a Manager's share is settled outside
-   * KBS, F-822). It is a payable item of its own: requested, approved and paid like any other, priced by the Admin.
+   * F-824 / F-825 (owner decisions: pay through KBS): the Advisor or Manager this lead's Advisor reported to WHEN THE
+   * LEAD WAS CREATED gets a claimable share on the same activated card — one level only, never the Admin. It is a payable
+   * item of its own: requested, approved and paid like any other, priced by the Admin.
    * Returns the id when one was created.
    */
-  private async ensureReferral(lead: { id: string; publicRef: string; advisorUserId: string; reportingParentUserIdSnapshot: string; bankId: string; cardId: string }, batchId: string, value: string, misRowId: string | null): Promise<string | null> {
+  private async ensureReferral(lead: { id: string; publicRef: string; createdAt: Date; advisorUserId: string; reportingParentUserIdSnapshot: string; bankId: string; cardId: string }, batchId: string, value: string, misRowId: string | null): Promise<string | null> {
     const notify = async (ent: { id: string; advisorUserId: string }) => {
       const owner = await this.prisma.client.user.findUnique({ where: { id: lead.advisorUserId }, select: { fullName: true } });
       await this.notifications.notify({ recipientUserId: ent.advisorUserId, kind: 'PAYOUT_ELIGIBLE', title: 'Team card activated — request your share', body: `${lead.publicRef} (${owner?.fullName ?? 'your team'}): the bank reports the card as activated. Your share can be requested now.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `payout:eligible:${ent.id}` });
@@ -143,7 +143,7 @@ export class PayoutEligibilityService {
     }
     if (lead.reportingParentUserIdSnapshot === lead.advisorUserId) return null;
     const referrer = await this.prisma.client.user.findUnique({ where: { id: lead.reportingParentUserIdSnapshot }, select: { id: true, role: true } });
-    if (referrer?.role !== 'ADVISOR') return null;
+    if (referrer?.role !== 'ADVISOR' && !(referrer?.role === 'MANAGER' && this.managerShareApplies(lead.createdAt))) return null;
     const [parent, owner] = await Promise.all([this.hierarchy.currentParentId(referrer.id), this.prisma.client.user.findUnique({ where: { id: lead.advisorUserId }, select: { fullName: true } })]);
     const ent = await this.createOnce(
       { kind: 'REFERRAL', leadId: lead.id, advisorUserId: referrer.id, reportingParentSnapshot: parent ?? (await this.hierarchy.adminUserId()), bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${lead.id}:referral`, evidenceBatchId: batchId, evidenceMisRowId: misRowId, triggerFieldValue: value },
@@ -152,6 +152,12 @@ export class PayoutEligibilityService {
     if (!ent) return null;
     await notify(ent);
     return ent.id;
+  }
+
+  /** F-825: a Manager's share on older leads was settled outside KBS (F-822), so creating it here could pay it twice. */
+  private managerShareApplies(leadCreatedAt: Date): boolean {
+    const from = this.config.getString('payouts.managerShareFrom');
+    return from !== null && leadCreatedAt >= new Date(`${from}T00:00:00+05:30`);
   }
 
   /** Correction handling: the bank no longer reports the card active → open entitlements go UNDER_REVIEW; PAID ones raise an exception event. */

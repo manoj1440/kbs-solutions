@@ -266,10 +266,10 @@ export class AdminDashboardsService {
 
   async advisors(actor: Actor, q: DashboardQuery) {
     this.assertAdmin(actor);
-    // F-823: lead owners — Advisors, and Managers who have leads of their own
+    // F-823 / F-825: everyone who can be paid — Advisors, and Managers with leads or team shares of their own
     const sel = { id: true, fullName: true, publicRef: true, status: true, role: true } as const;
     const team = q.managerId ? [...(await this.hierarchy.teamUserIds(q.managerId)), q.managerId] : null;
-    const people = await this.prisma.client.user.findMany({ where: { ...(q.advisorId ? { id: q.advisorId } : team ? { id: { in: team } } : {}), OR: [{ role: 'ADVISOR' }, { role: 'MANAGER', leads: { some: {} } }] }, select: sel, orderBy: { fullName: 'asc' } });
+    const people = await this.prisma.client.user.findMany({ where: { ...(q.advisorId ? { id: q.advisorId } : team ? { id: { in: team } } : {}), OR: [{ role: 'ADVISOR' }, { role: 'MANAGER', OR: [{ leads: { some: {} } }, { payoutEntitlements: { some: {} } }] }] }, select: sel, orderBy: { fullName: 'asc' } });
     const rows = [];
     for (const u of people) {
       const a = await this.metrics.advisors({ telecallerIds: [], advisorIds: [u.id], label: u.fullName }, q);
@@ -285,7 +285,7 @@ export class AdminDashboardsService {
   async teamAdvisors(actor: Actor, q: DashboardQuery): Promise<AdvisorTeamResponse> {
     const scope = await this.metrics.scope(actor, q);
     const people = await this.prisma.client.user.findMany({
-      where: { OR: [{ role: 'ADVISOR' }, { role: 'MANAGER', leads: { some: {} } }], ...(scope.advisorIds ? { id: { in: scope.advisorIds } } : {}) }, // F-823: a Manager with leads of their own is a row too
+      where: { OR: [{ role: 'ADVISOR' }, { role: 'MANAGER', OR: [{ leads: { some: {} } }, { payoutEntitlements: { some: {} } }] }], ...(scope.advisorIds ? { id: { in: scope.advisorIds } } : {}) }, // F-823 / F-825: a Manager with leads or shares of their own is a row too
       select: {
         id: true,
         fullName: true,

@@ -488,7 +488,7 @@ export class LeadsService {
     const [followUps, remarks, payouts] = await Promise.all([
       this.prisma.client.followUpTask.findMany({ where: { leadId: id }, orderBy: { dueAt: 'asc' }, include: { owner: { select: { id: true, fullName: true } } } }),
       this.prisma.client.operationalRemark.findMany({ where: { entityType: 'Lead', entityId: id }, orderBy: { at: 'desc' }, include: { author: { select: { id: true, fullName: true } } } }),
-      this.prisma.client.payoutEntitlement.findMany({ where: { leadId: id, ...(actor.role === 'ADVISOR' ? { advisorUserId: actor.userId } : {}) }, orderBy: { eligibleAt: 'asc' }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { id: true, publicRef: true, state: true, paidAt: true, totalAmountInr: true, itemCount: true, approvals: { select: { approverRole: true, decision: true } } } } } } } }),
+      this.prisma.client.payoutEntitlement.findMany({ where: { leadId: id, ...(actor.role === 'ADVISOR' ? { advisorUserId: actor.userId } : actor.role === 'MANAGER' ? { advisorUserId: { in: [...actor.teamUserIds, actor.userId] } } : {}) }, orderBy: { eligibleAt: 'asc' }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { id: true, publicRef: true, state: true, paidAt: true, totalAmountInr: true, itemCount: true, approvals: { select: { approverRole: true, decision: true } } } } } } } }),
     ]);
     const row = this.toRow({ ...l, linkages: current ? [current] : [] }, await this.crosswalks([l]), tokens);
     const s = l.statusSnapshot;
@@ -532,6 +532,7 @@ export class LeadsService {
       /**
        * Payable items on this lead, same position wording as the payout ledger (F-603). An Advisor sees only their own item:
        * the lead's Advisor their card (OWN), the Advisor they joined under their share (REFERRAL, F-824) — never each other's.
+       * A Manager sees their own and their team's items, not the share of another Manager the Advisor used to report to (F-825).
        */
       payouts: payouts.map((e) => {
         const req = e.requestItems[0]?.request ?? null;

@@ -9,7 +9,7 @@ import { hdfcWorkbook, type MisRowInput, XLSX_TYPE } from './mis-fixture';
 
 /**
  * F-824, owner decision "pay through KBS": when the bank activates a card on a lead of an Advisor who joined with
- * another Advisor's code, that other Advisor gets a payable item of their own on the same card.
+ * another Advisor's code, that other Advisor gets a payable item of their own on the same card. F-825: so does a Manager.
  * Line used here: Manager → Up → Down → Deep.
  */
 describe('F-824 referral share paid through KBS', () => {
@@ -18,6 +18,7 @@ describe('F-824 referral share paid through KBS', () => {
   let adminToken: string;
   let managerToken: string;
   let managerId: string;
+  let mgrMobile: string;
   let hdfcId: string;
   let profileId: string;
   const who: Record<'up' | 'down' | 'deep', { id: string; token: string }> = { up: { id: '', token: '' }, down: { id: '', token: '' }, deep: { id: '', token: '' } };
@@ -48,6 +49,7 @@ describe('F-824 referral share paid through KBS', () => {
     const mgr = await setupManagerAndTelecaller(app, prisma, '82401');
     managerToken = mgr.manager.accessToken;
     managerId = mgr.managerId;
+    mgrMobile = mgr.managerMobile;
     const card = await prisma.creditCard.create({ data: { bankId: hdfcId, name: 'HDFC Test', status: 'PUBLISHED' } });
     const parents = { up: () => managerId, down: () => who.up.id, deep: () => who.down.id };
     for (const [i, key] of (['up', 'down', 'deep'] as const).entries()) {
@@ -67,13 +69,13 @@ describe('F-824 referral share paid through KBS', () => {
   });
   afterAll(async () => app.close());
 
-  it('an activated card pays its own Advisor and, one level up, the Advisor they joined under — never a Manager, never two levels', async () => {
+  it('an activated card pays its own Advisor and, one level up, the Advisor or Manager they joined under — never two levels', async () => {
     await applyBatch([row('APP-601', 'Cust up', 'V + ACTIVE'), row('APP-602', 'Cust down', 'V + ACTIVE'), row('APP-603', 'Cust deep', 'V + ACTIVE')], 'r1.xlsx');
     const all = await prisma.payoutEntitlement.findMany({ select: { leadId: true, advisorUserId: true, kind: true, state: true, reportingParentSnapshot: true } });
     const of = (leadId: string) => all.filter((e) => e.leadId === leadId).map((e) => `${e.kind}:${e.advisorUserId}`).sort();
-    expect(of(lead.up)).toEqual([`OWN:${who.up.id}`]); // Up reports to a Manager: the Manager's share stays outside KBS
+    expect(of(lead.up)).toEqual([`OWN:${who.up.id}`, `REFERRAL:${managerId}`].sort()); // F-825: Up joined with the Manager's code
     expect(of(lead.down)).toEqual([`OWN:${who.down.id}`, `REFERRAL:${who.up.id}`].sort());
-    expect(of(lead.deep)).toEqual([`OWN:${who.deep.id}`, `REFERRAL:${who.down.id}`].sort()); // nothing for Up, two levels above
+    expect(of(lead.deep)).toEqual([`OWN:${who.deep.id}`, `REFERRAL:${who.down.id}`].sort()); // nothing for Up or the Manager, further above
     expect(all.every((e) => e.state === 'ELIGIBLE_AVAILABLE')).toBe(true);
     // the share's approver line is the payee's own line
     expect(all.find((e) => e.kind === 'REFERRAL' && e.advisorUserId === who.up.id)?.reportingParentSnapshot).toBe(managerId);
@@ -85,7 +87,7 @@ describe('F-824 referral share paid through KBS', () => {
     expect(await prisma.notification.count({ where: { recipientUserId: who.up.id, kind: 'PAYOUT_ELIGIBLE' } })).toBe(2);
     // the same activation again creates nothing new
     await applyBatch([row('APP-602', 'Cust down', 'V + ACTIVE'), row('APP-603', 'Cust deep', 'TXN ACTIVE - Rs 100')], 'r2.xlsx');
-    expect(await prisma.payoutEntitlement.count()).toBe(5);
+    expect(await prisma.payoutEntitlement.count()).toBe(6);
   });
 
   it('each person sees only their own payable item on the lead; the Admin sees both with the payee named', async () => {
@@ -131,5 +133,69 @@ describe('F-824 referral share paid through KBS', () => {
     await api().get(`/api/v1/leads/${lead.down}/mis-history`).set(auth(fresh)).expect(200);
     await post(`/leads/${lead.down}/remarks`, fresh, { text: 'not mine' }).expect(403);
     expect((await ents(fresh)).filter((e) => e.kind === 'REFERRAL')).toHaveLength(1);
+  });
+
+  describe("F-825 the Manager's share", () => {
+    const share = async () => (await ents(managerToken)).find((e) => e.kind === 'REFERRAL' && e.lead.id === lead.up);
+
+    it('the Manager sees it before giving bank details, but cannot request it until KBS approves them', async () => {
+      expect(await share()).toMatchObject({ state: 'ELIGIBLE_AVAILABLE', sourceAdvisor: { id: who.up.id } });
+      expect((await api().get('/api/v1/payouts/me/ledger').set(auth(managerToken)).expect(200)).body.data.totals.available.count).toBe(1);
+      expect(await prisma.notification.count({ where: { recipientUserId: managerId, kind: 'PAYOUT_ELIGIBLE' } })).toBe(1);
+      await prisma.advisorProfile.create({ data: { userId: managerId, onboardingStep: 'AWAITING_REVIEW' } });
+      const refused = await post('/payouts/requests', managerToken, { entitlementIds: [(await share())?.id] }).expect(403);
+      expect(refused.body.error.code).toBe('GATE_ONBOARDING_INCOMPLETE');
+      expect((await share())?.state).toBe('ELIGIBLE_AVAILABLE'); // nothing reserved, nothing lost
+    });
+
+    it('request → the Admin alone approves and prices it; the Advisor never sees it', async () => {
+      await prisma.advisorProfile.update({ where: { userId: managerId }, data: { onboardingStep: 'COMPLETE' } });
+      const r = (await post('/payouts/requests', managerToken, { entitlementIds: [(await share())?.id] }).expect(201)).body.data;
+      expect(r).toMatchObject({ managerStepRequired: false, items: [{ kind: 'REFERRAL', sourceAdvisor: { id: who.up.id } }] });
+      await post(`/payouts/requests/${r.id}/approvals`, managerToken, { decision: 'APPROVED' }).expect(403);
+      expect((await post(`/payouts/requests/${r.id}/approvals`, adminToken, { decision: 'APPROVED', amountInr: 250 }).expect(201)).body.data).toMatchObject({ state: 'APPROVED', totalAmountInr: 250 });
+
+      const up = (await loginAs(app, prisma, '9555824001')).accessToken;
+      await api().get(`/api/v1/payouts/requests/${r.id}`).set(auth(up)).expect(404);
+      expect((await api().get(`/api/v1/leads/${lead.up}`).set(auth(up)).expect(200)).body.data.payouts).toMatchObject([{ kind: 'OWN' }]);
+      expect((await ents(up)).every((e) => e.lead.id !== lead.up || e.kind === 'OWN')).toBe(true);
+      // the Manager's money counts in the liability of that Manager
+      const liability = (await api().get(`/api/v1/dashboards/payouts?managerId=${managerId}`).set(auth(adminToken)).expect(200)).body.data;
+      const all = (await api().get('/api/v1/dashboards/payouts').set(auth(adminToken)).expect(200)).body.data;
+      expect(liability.totals).toEqual(all.totals);
+      // and the Manager is a row of their own, so the rows add up to that total
+      const rows = (await api().get('/api/v1/dashboards/admin/advisors').set(auth(adminToken)).expect(200)).body.data.rows as Array<{ user: { id: string }; payouts: { eligible: { value: number } } }>;
+      expect(rows.some((x) => x.user.id === managerId)).toBe(true);
+      expect(rows.reduce((n, x) => n + x.payouts.eligible.value, 0)).toBe(all.totals.eligible.count);
+    });
+
+    it('after the Advisor moves to another Manager, the first keeps the share and the new one does not see it', async () => {
+      const other = await setupManagerAndTelecaller(app, prisma, '82402');
+      await post(`/users/${who.up.id}/reporting`, adminToken, { parentUserId: other.managerId, reason: 'moved' }).expect(201);
+      const payoutsFor = async (token: string) => (await api().get(`/api/v1/leads/${lead.up}`).set(auth(token)).expect(200)).body.data.payouts as Array<{ kind: string; payee: { id: string } }>;
+      expect(await payoutsFor(other.manager.accessToken)).toMatchObject([{ kind: 'OWN', payee: { id: who.up.id } }]);
+      const first = (await loginAs(app, prisma, mgrMobile)).accessToken;
+      expect(await payoutsFor(first)).toMatchObject([{ kind: 'REFERRAL', payee: { id: managerId } }]);
+      await applyBatch([row('APP-601', 'Cust up', 'TXN ACTIVE - Rs 100')], 'r5.xlsx');
+      expect(await prisma.payoutEntitlement.count({ where: { leadId: lead.up } })).toBe(2); // no second share for the new Manager
+    });
+
+    it('leads created before the start date give the Manager no share; a wrong date is refused', async () => {
+      const set = (value: unknown) => api().put('/api/v1/config/payouts.managerShareFrom').set(auth(adminToken)).send({ value, reason: 'test' });
+      for (const bad of ['19-12-2026', '2026-02-31', 'soon']) await set(bad).expect(400);
+      const src = await prisma.lead.findUniqueOrThrow({ where: { id: lead.up } });
+      const mk = async (appNo: string, createdAt: Date) => {
+        const l = await prisma.lead.create({ data: { publicRef: makePublicRef(RefPrefix.LEAD), advisorUserId: who.up.id, reportingParentUserIdSnapshot: managerId, bankId: hdfcId, cardId: src.cardId, customerFullName: 'Cust date', customerMobile: `+91955570070${appNo.slice(-1)}`, pincode: '302001', employmentType: 'SALARIED', annualIncomeItr: 500000, declarations: {}, bureauAckAt: new Date(), idempotencyKey: idem(), createdAt } });
+        await prisma.bankApplicationLinkage.create({ data: { leadId: l.id, bankId: hdfcId, referenceKind: 'APPLICATION_NO', referenceValue: appNo, source: 'ADVISOR_ENTERED', enteredByUserId: who.up.id } });
+        return l.id;
+      };
+      await set('2026-06-10').expect(200);
+      const before = await mk('APP-611', new Date('2026-06-09T23:59:59+05:30'));
+      const onDay = await mk('APP-612', new Date('2026-06-10T00:00:00+05:30'));
+      await applyBatch([row('APP-611', 'Cust date', 'V + ACTIVE'), row('APP-612', 'Cust date', 'V + ACTIVE')], 'r6.xlsx');
+      const kinds = async (leadId: string) => (await prisma.payoutEntitlement.findMany({ where: { leadId } })).map((e) => e.kind).sort();
+      expect(await kinds(before)).toEqual(['OWN']);
+      expect(await kinds(onDay)).toEqual(['OWN', 'REFERRAL']);
+    });
   });
 });

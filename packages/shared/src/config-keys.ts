@@ -65,6 +65,7 @@ export const CONFIG_KEYS: readonly ConfigKeyDefinition[] = [
   def('payouts.approvalOrder', ConfigValueType.STRING, 'ANY', 'ANY | MANAGER_FIRST (REQ-17 §17.5).'),
   def('payouts.proofRequiredForPaid', ConfigValueType.BOOL, true, 'Payment proof mandatory to mark a request Paid (REQ-18).'),
   def('payouts.requestStaleDays', ConfigValueType.INT, 30, 'Pending requests older than this are flagged as exceptions.'),
+  def('payouts.managerShareFrom', ConfigValueType.STRING, '2026-12-19', 'A Manager earns a share on activated cards of their direct Advisors for leads created on or after this date (YYYY-MM-DD, India time). Earlier leads were settled outside KBS: an earlier date can pay them twice. A far-off date switches the share off (F-825).'),
   def('payouts.advisorCanCancelBeforeApproval', ConfigValueType.BOOL, true, 'Advisor may cancel a request before any approval.'),
   // hierarchy
   def('hierarchy.agentCodeChangeRequiresAdminApproval', ConfigValueType.BOOL, true, 'Agent Code change after leads exist needs Admin approval (REQ-10 §10.4 OPEN).'),

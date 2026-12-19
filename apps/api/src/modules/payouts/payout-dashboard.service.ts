@@ -45,11 +45,11 @@ export class PayoutDashboardService {
   /** Advisor ids in scope, or null for "everyone". Out-of-scope filters are NOT_FOUND (never reveal other teams). */
   private async advisorScope(actor: Actor, q: Pick<PayoutDashboardQuery, 'managerId' | 'advisorId'>): Promise<string[] | null> {
     let ids: string[] | null = null;
-    if (actor.role === 'MANAGER') ids = actor.teamUserIds;
+    if (actor.role === 'MANAGER') ids = [...actor.teamUserIds, actor.userId]; // a Manager's own cards and shares count with their team (F-823, F-825)
     else if (actor.role !== 'ADMIN' && actor.role !== 'ACCOUNTS') throw new AppError('RBAC_FORBIDDEN', 'Not available for your role.');
     if (q.managerId) {
       if (actor.role === 'MANAGER' && q.managerId !== actor.userId) throw AppError.notFound('Manager');
-      const team = await this.hierarchy.teamUserIds(q.managerId);
+      const team = [...(await this.hierarchy.teamUserIds(q.managerId)), q.managerId];
       ids = ids ? ids.filter((i) => team.includes(i)) : team;
     }
     if (q.advisorId) {

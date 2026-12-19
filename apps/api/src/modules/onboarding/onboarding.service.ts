@@ -283,7 +283,7 @@ export class OnboardingService {
     if (requiresReview) {
       await this.prisma.client.advisorProfile.update({ where: { userId: actor.userId }, data: { submittedAt: now, onboardingStep: 'AWAITING_REVIEW', reviewOutcome: null, reviewReason: null } });
       const adminId = await this.hierarchy.adminUserId();
-      await this.notifications.notify({ recipientUserId: adminId, kind: 'ONBOARDING_ISSUE', title: p.user.role === 'MANAGER' ? 'Manager payee details awaiting review' : 'Advisor onboarding awaiting review', body: `${p.user.fullName} submitted ${p.user.role === 'MANAGER' ? 'identity and bank details to sell cards' : 'onboarding'} for review.`, deepLink: { entityType: 'AdvisorProfile', entityId: p.id }, dedupeKey: `onboarding:submitted:${p.id}:${now.getTime()}` });
+      await this.notifications.notify({ recipientUserId: adminId, kind: 'ONBOARDING_ISSUE', title: p.user.role === 'MANAGER' ? 'Manager payee details awaiting review' : 'Advisor onboarding awaiting review', body: `${p.user.fullName} submitted ${p.user.role === 'MANAGER' ? 'identity and bank details to sell cards and be paid' : 'onboarding'} for review.`, deepLink: { entityType: 'AdvisorProfile', entityId: p.id }, dedupeKey: `onboarding:submitted:${p.id}:${now.getTime()}` });
     } else {
       await this.activate(actor.userId, p.id, null, 'auto-activated (onboarding.requiresAdminReview=false)');
       await this.prisma.client.advisorProfile.update({ where: { userId: actor.userId }, data: { submittedAt: now } });

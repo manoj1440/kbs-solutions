@@ -135,6 +135,11 @@ export class PayoutRequestsService {
     if (actor.role !== 'ADVISOR' && actor.role !== 'MANAGER') throw new AppError('RBAC_FORBIDDEN', 'Only Advisors and Managers request payouts.');
     const existing = await this.prisma.client.payoutRequest.findUnique({ where: { idempotencyKey }, select: { id: true } });
     if (existing) return this.get(actor, existing.id);
+    // F-825: a Manager can hold a share before giving bank details; without approved ones Accounts would have nobody to pay
+    if (actor.role === 'MANAGER') {
+      const payee = await this.prisma.client.advisorProfile.findUnique({ where: { userId: actor.userId }, select: { onboardingStep: true } });
+      if (payee?.onboardingStep !== 'COMPLETE') throw new AppError('GATE_ONBOARDING_INCOMPLETE', 'Add your identity and bank details first (KBS app, My sales). You can request this payout once KBS approves them.', undefined, 'CONTINUE_ONBOARDING');
+    }
     await this.eligibility.releaseHolds({ advisorUserId: actor.userId });
     // approver resolution (REQ-17 §17.4): current Manager, else the designated approver; never skipped (PAY-04)
     const parentId = await this.hierarchy.currentParentId(actor.userId);
@@ -180,7 +185,7 @@ export class PayoutRequestsService {
     const body_ = ownRequest ? `${created.publicRef}: ${created.itemCount} activated card(s). Awaiting the Admin, who approves and sets the amount.` : `${created.publicRef}: ${created.itemCount} activated card(s). Awaiting Manager approval, then Admin sets the amount.`;
     if (ownRequest) {
       for (const adm of await this.prisma.client.user.findMany({ where: { role: 'ADMIN', status: 'ACTIVE' }, select: { id: true } })) {
-        await this.notifications.notify({ recipientUserId: adm.id, kind: 'PAYOUT_APPROVAL_REQUIRED', title: 'Payout request ready for your approval', body: `${created.publicRef}: requested by a Manager for their own leads. Enter the amount to approve it.`, deepLink: { entityType: 'PayoutRequest', entityId: created.id }, dedupeKey: `payout:approval:${created.id}:admin-ready:${adm.id}` });
+        await this.notifications.notify({ recipientUserId: adm.id, kind: 'PAYOUT_APPROVAL_REQUIRED', title: 'Payout request ready for your approval', body: `${created.publicRef}: requested by a Manager for themselves. Enter the amount to approve it.`, deepLink: { entityType: 'PayoutRequest', entityId: created.id }, dedupeKey: `payout:approval:${created.id}:admin-ready:${adm.id}` });
       }
     } else {
       await this.notifications.notify({ recipientUserId: managerApproverUserId, kind: 'PAYOUT_APPROVAL_REQUIRED', title: 'Payout request needs your approval', body: body_, deepLink: { entityType: 'PayoutRequest', entityId: created.id }, dedupeKey: `payout:approval:${created.id}:manager` });
@@ -206,7 +211,7 @@ export class PayoutRequestsService {
     const approver = await this.prisma.client.user.findUnique({ where: { id: r.managerApproverUserId }, select: { id: true, fullName: true } });
     const manager = r.approvals.find((a) => a.approverRole === 'MANAGER') ?? null;
     const admin = r.approvals.find((a) => a.approverRole === 'ADMIN') ?? null;
-    const own = noManagerStep(r); // F-823: requested by a Manager for their own leads → Admin approval only
+    const own = noManagerStep(r); // F-823: requested by a Manager for themselves → Admin approval only
     const outstanding = r.state === 'PENDING_APPROVALS' ? (own ? (['ADMIN'] as const) : (['MANAGER', 'ADMIN'] as const)).filter((role) => !r.approvals.some((a) => a.approverRole === role && a.decision === 'APPROVED')) : [];
     const order = 'MANAGER_FIRST'; // user decision: the Manager approves first, then Admin sets the amount
     const myRole = actor.role === 'ADMIN' ? 'ADMIN' : !own && actor.userId === r.managerApproverUserId ? 'MANAGER' : null;
@@ -220,7 +225,7 @@ export class PayoutRequestsService {
       state: r.state,
       advisor: r.advisor,
       managerApprover: own ? null : approver,
-      /** false = requested by a Manager for their own leads: the Admin alone approves (F-823). */
+      /** false = requested by a Manager for themselves (own cards, team shares): the Admin alone approves (F-823, F-825). */
       managerStepRequired: !own,
       itemCount: r.itemCount,
       // set by Admin's approval; the Advisor sees it once paid
@@ -400,7 +405,7 @@ export class PayoutRequestsService {
     } else if (outcome === 'APPROVED') {
       await this.notifications.notify({ recipientUserId: r.advisorUserId, kind: 'PAYOUT_DECISION', title: own ? 'Payout request approved' : 'Payout request approved by both approvers', body: `${r.publicRef} is approved and queued for Accounts payment. You will see the amount once it is paid.`, deepLink: { entityType: 'PayoutRequest', entityId: id }, dedupeKey: `payout:decision:${id}:both` });
       for (const acct of await this.prisma.client.user.findMany({ where: { role: 'ACCOUNTS', status: 'ACTIVE' }, select: { id: true } })) {
-        await this.notifications.notify({ recipientUserId: acct.id, kind: 'PAYOUT_READY_FOR_PAYMENT', title: 'Payout ready for payment', body: `${r.publicRef} (${amount ?? '—'}) ${own ? 'is approved by the Admin (requested by a Manager for their own leads)' : 'has both approvals'}.`, deepLink: { entityType: 'PayoutRequest', entityId: id }, dedupeKey: `payout:ready:${id}:${acct.id}` });
+        await this.notifications.notify({ recipientUserId: acct.id, kind: 'PAYOUT_READY_FOR_PAYMENT', title: 'Payout ready for payment', body: `${r.publicRef} (${amount ?? '—'}) ${own ? 'is approved by the Admin (requested by a Manager for themselves)' : 'has both approvals'}.`, deepLink: { entityType: 'PayoutRequest', entityId: id }, dedupeKey: `payout:ready:${id}:${acct.id}` });
       }
     } else {
       // Manager-first: this is the moment the request becomes actionable for Admin

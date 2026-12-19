@@ -10,6 +10,8 @@ import { AuditService } from '../audit/audit.service';
 
 const CHANNEL = 'kbs:config:invalidate';
 
+const isCalendarDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+
 /**
  * F-104: typed access to SystemConfig with an in-memory cache invalidated across instances via Redis pub/sub.
  * Every change records history + audit and requires a reason.
@@ -101,6 +103,8 @@ export class ConfigService implements OnModuleInit {
     // F-819: app versions are dotted numbers (app.json `version`), so the app can compare them
     if (/^app\.(android|ios)\.(min|latest)Version$/.test(key) && value !== null && !/^\d+(\.\d+){0,2}$/.test(String(value).trim()))
       throw new AppError('VALIDATION_FAILED', 'Use a version like 0.2.0.');
+    // F-825: a date that cannot be read would silently stop every Manager's share
+    if (key === 'payouts.managerShareFrom' && value !== null && !isCalendarDate(String(value))) throw new AppError('VALIDATION_FAILED', 'Use a date like 2026-12-19.');
     const before = await this.prisma.client.systemConfig.findUnique({ where: { key } });
     await this.prisma.client.$transaction([
       this.prisma.client.systemConfig.upsert({

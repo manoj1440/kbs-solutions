@@ -53,6 +53,7 @@ describe('multi-user working day: calling, leads, bank file, payouts', () => {
     for (let i = 0; i < 2; i++) {
       const mobile = `98111000${pad(i, 2)}`;
       const id = (await post('/users', admin, { role: 'MANAGER', fullName: `Manager ${i}`, mobile }).expect(201)).body.data.id as string;
+      await prisma.advisorProfile.create({ data: { userId: id, onboardingStep: 'COMPLETE', reviewOutcome: 'APPROVED' } }); // F-825: a payee too
       managers.push({ id, token: (await loginAs(app, prisma, mobile)).accessToken });
     }
     for (let i = 0; i < TELECALLERS; i++) {
@@ -135,7 +136,7 @@ describe('multi-user working day: calling, leads, bank file, payouts', () => {
     expect(list.body.meta.total).toBe(LEADS_EACH);
   });
 
-  it('a bank file applied twice at once makes each activated card claimable once', async () => {
+  it('a bank file applied twice at once makes each activated card claimable once by its Advisor and once by their Manager', async () => {
     const profileId = (await prisma.misImportProfile.findFirstOrThrow({ where: { bankId } })).id;
     await post(`/mis/profiles/${profileId}/approve`, admin, { reason: 'test' }).expect(201);
     const rows = leads.map((l) => ({ 'Application No': l.appNo, CURRENT_STAGE: 'Decisioned Cases', FINAL_DECISION: 'Approved', 'Card Activation Staus': 'V + ACTIVE', CUSTOMER_NAME: 'Ramesh Customer' }));
@@ -143,9 +144,10 @@ describe('multi-user working day: calling, leads, bank file, payouts', () => {
     const batchId = (await post('/mis/batches', admin, { bankId, profileId, fileId: up.body.data.id }).expect(201)).body.data.id as string;
     await Promise.all([post(`/mis/batches/${batchId}/apply`, admin), post(`/mis/batches/${batchId}/apply`, admin)]);
     if ((await prisma.misImportBatch.findUniqueOrThrow({ where: { id: batchId } })).stage !== 'APPLIED') await post(`/mis/batches/${batchId}/apply`, admin).expect(201);
-    const ents = await prisma.payoutEntitlement.findMany({ select: { leadId: true, state: true } });
-    expect(ents).toHaveLength(leads.length);
-    expect(new Set(ents.map((e) => e.leadId)).size).toBe(leads.length);
+    const ents = await prisma.payoutEntitlement.findMany({ select: { leadId: true, state: true, kind: true, advisorUserId: true } });
+    expect(ents).toHaveLength(leads.length * 2);
+    expect(new Set(ents.map((e) => `${e.leadId}:${e.kind}`)).size).toBe(leads.length * 2);
+    for (const l of leads) expect(ents.find((e) => e.leadId === l.id && e.kind === 'REFERRAL')?.advisorUserId).toBe(managers[advisors[l.advisor]!.manager]!.id);
     expect(ents.every((e) => e.state === 'ELIGIBLE_AVAILABLE')).toBe(true);
   });
 
@@ -181,9 +183,35 @@ describe('multi-user working day: calling, leads, bank file, payouts', () => {
     const paid = await prisma.externalPayment.aggregate({ _sum: { amountInr: true }, _count: { _all: true } });
     expect(paid._count._all).toBe(ADVISORS);
     expect(Number(paid._sum.amountInr)).toBeCloseTo(ADVISORS * PRICE, 2);
-    const cards = await prisma.payoutEntitlement.findMany({ select: { state: true, amountInr: true } });
+    const cards = await prisma.payoutEntitlement.findMany({ where: { kind: 'OWN' }, select: { state: true, amountInr: true } });
     expect(cards.every((c) => c.state === 'PAID')).toBe(true);
     // the split over the cards adds up to what was paid, to the paisa
     expect(cards.reduce((s, c) => s + Math.round(Number(c.amountInr) * 100), 0)).toBe(Math.round(ADVISORS * PRICE * 100));
+  });
+
+  it("F-825: both Managers claim their team's shares from two tabs; each share is paid once and the totals agree", async () => {
+    const SHARE = 333.33;
+    await Promise.all(
+      managers.map(async (m, i) => {
+        const tabs = await Promise.all([1, 2].map(() => post('/payouts/requests', m.token, { all: true })));
+        expect(statuses(tabs)).toEqual([201, 409]);
+        const r = tabs.find((t) => t.status === 201)!.body.data as { id: string; itemCount: number };
+        expect(r.itemCount).toBe(leads.filter((l) => advisors[l.advisor]!.manager === i).length);
+        expect((await post(`/payouts/requests/${r.id}/approvals`, m.token, { decision: 'APPROVED' })).status).toBe(403);
+        expect([403, 404]).toContain((await post(`/payouts/requests/${r.id}/approvals`, managers[1 - i]!.token, { decision: 'APPROVED' })).status);
+        expect(statuses(await Promise.all([1, 2].map(() => post(`/payouts/requests/${r.id}/approvals`, admin, { decision: 'APPROVED', amountInr: SHARE }))))).toEqual([201, 409]);
+        const pay = async (n: number) => {
+          const proof = await api().post('/api/v1/files/payment_proof').set(auth(accounts)).attach('file', PNG, { filename: `m${i}-${n}.png`, contentType: 'image/png' }).expect(201);
+          return post(`/payouts/requests/${r.id}/payment`, accounts, { paidAt: new Date(Date.now() - 60_000).toISOString(), amountInr: SHARE, transferReference: `UTR-MGR-${i}-${n}`, method: 'NEFT', proofFileId: proof.body.data.id });
+        };
+        expect(statuses(await Promise.all([pay(1), pay(2)]))).toEqual([201, 409]);
+        expect((await api().get('/api/v1/payouts/me/ledger').set(auth(m.token)).expect(200)).body.data.earnings.totalPaidInr).toBe(SHARE);
+      }),
+    );
+    const all = await prisma.payoutEntitlement.findMany({ select: { state: true, amountInr: true } });
+    expect(all.every((c) => c.state === 'PAID')).toBe(true);
+    expect(all.reduce((s, c) => s + Math.round(Number(c.amountInr) * 100), 0)).toBe(Math.round((ADVISORS * PRICE + 2 * SHARE) * 100));
+    // an Advisor's earnings are untouched by the Manager's share
+    expect((await api().get('/api/v1/payouts/me/ledger').set(auth(advisors[0]!.token)).expect(200)).body.data.earnings.totalPaidInr).toBe(PRICE);
   });
 });
