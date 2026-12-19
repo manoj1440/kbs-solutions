@@ -2,7 +2,19 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-18, session 30)
+## Current state (as of 2026-12-19, session 31)
+
+- **Session 31 (payout bug, bug hunt, multi-user regression; owner request):** every fix below has a test that fails on the old code, except where marked.
+  - **Bank file:** applying a file again after a failed run now creates the payouts that run missed. Rows are claimed once, and one failing lead no longer stops the others (the batch still ends `FAILED`).
+  - **Calling list:** a 12,000-row list imports and allocates (it returned 500 before). Two confirmations or allocations at once do the work once.
+  - **Payouts:** a card the bank takes back after approval no longer blocks recording the transfer: it is paid and raised as an exception, and Accounts sees a warning first. Bank corrections lock the request row, then the entitlement. Large requests can be approved. Advisors never receive an unverified amount, Accounts never sees requests that await approval, and a correction cannot hide an open exception (PAY-25 to PAY-29).
+  - **Access and double decisions:** another team's interests could be read with a filter; assigning by hand skipped the consent and review gates; a name change kept the old PAN or identity check; the training deadline let a Manager undo an Admin deactivation; a quiz resumed after a republish had no questions; two decisions at once on a reporting change or an onboarding review both counted; a late call event reopened an ended call.
+  - **App and web:** a busy or restarting server (429, 5xx) no longer signs people out. The calling queue loads past 100 customers, and saving again after a lost reply does not save twice (both checked by types and lint only, no automated test).
+  - **Tests:** API e2e 233/233, unit tests, typecheck and lint pass. `test/multi-user-day.e2e-spec.ts` is a working day with 12 Telecallers, 12 Advisors, 2 Managers, Accounts and Admin at once, with double taps, checked to the rupee.
+  - **Load (local only, k6):** 84 simultaneous users for 60 s on 36,000 customers and 5,000 leads: 14,701 requests, 0 failed, p95 283 ms; 1,597 double-tapped outcomes gave exactly 1,597 rows. This is not the capacity of the free Render plan, which also has about 70 ms per database round trip. Admin home was the slowest (p95 0.9 s).
+  - **Live (`c8d8666`, OTA `01a28c9c`):** CI green, `/health` reports the commit, 27 Admin routes load without an error, and a made-up 600-row list (`KBS-B-67R7DBGY`, no consent tick, 600 unassigned) imported in about 8 s. The Advisor stayed signed in through the app update on the emulator. Not tried on a device: the Telecaller queue past 100, saving an outcome and submitting a lead on this update.
+  - **Careful:** `pnpm test` at the root runs the `@kbs/db` tests against the database in `packages/db/.env` (the `kbs` demo database). Set `DATABASE_URL` to a throwaway database first; F-903 also fails when the database already holds bank statuses.
+  - **Owner to confirm:** Accounts is warned, not blocked, when the bank reverses a card after approval. A follow-up answered with "No answer" clears its reminder. The sign-in limit of 30 codes per hour per IP is low for a large office.
 
 - **Session 30 (staging default OTP, owner request):** while there is no SMS provider, staging accepts the code `123456` for every account: web and app, all roles including Admin, and Advisor sign-up. The rule is in the API only (`acceptedMasterCodes` in `apps/api/src/config/env.ts`), so no app update is needed. It is active only with `NODE_ENV=staging` and `OTP_PROVIDER=console`: switching to MSG91 turns it off and production never has it. The secret `OTP_DEV_MASTER_CODE` on Render keeps working next to it. Local and CI stay on `000000`. Tests: `env.spec.ts`, SEC-12. **Risk accepted for staging:** anyone who knows a registered mobile number can sign in as that person, so keep real customer data off staging.
 
