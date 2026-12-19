@@ -335,7 +335,7 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
         >
           <Bars rows={a.bankReasons.top.map((r) => ({ key: r.value, label: r.value, count: r.count }))} tone="amber" empty="No bank reasons reported." emptyIcon={MessageSquareWarning} />
         </SectionCard>
-        <TileGroup icon={Wallet} tone="teal" title="Payout card events">
+        <TileGroup icon={Wallet} tone="teal" title="Payouts">
           <Tile label="Eligible" m={a.payouts.eligible} money tone="teal" />
           <Tile label="Available to claim" m={a.payouts.available} money tone="teal" />
           <Tile label="Requested" m={a.payouts.requested} money tone="sky" />

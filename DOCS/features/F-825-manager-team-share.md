@@ -25,7 +25,7 @@ lists upline commissions as out of scope): an owner extension, like F-823 and F-
 ## Where
 - **API.** `EligibilityService.ensureReferral` + `managerShareApplies`; `PayoutRequestsService.create` (`GATE_ONBOARDING_INCOMPLETE` for a Manager without approved bank details); `LeadsService` detail shows a Manager only their own and their team's payable items; `PayoutDashboardService.advisorScope` and the per-person tables include the Manager's own items; `ConfigService.update` checks the date. No migration: a Manager's share is a `PayoutEntitlement` with `kind = REFERRAL`.
 - **App.** Manager home: "My earnings" (paid, to claim, how many from the team), shown before bank details are given. Earnings: "Team shares" summary and wording for a Manager. Profile: "Share my code". A lead notice opens the lead.
-- **Web.** My team shows the Manager's code; Team payouts has a "My earnings" view (requests are made in the app). "Eligible card events" reads "Eligible payouts", because one activated card can now carry two payouts.
+- **Web.** My team shows the Manager's code; Team payouts has a "My earnings" view (requests are made in the app). Totals across people read "Eligible payouts" instead of "Eligible card events", because one activated card can now carry two payouts.
 
 ## Checks
 API e2e `referral-share` (Manager share, bank-details block, approval and price, privacy, move to another Manager, start date) and

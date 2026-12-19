@@ -151,6 +151,11 @@ describe('F-824 referral share paid through KBS', () => {
     it('request → the Admin alone approves and prices it; the Advisor never sees it', async () => {
       await prisma.advisorProfile.update({ where: { userId: managerId }, data: { onboardingStep: 'COMPLETE' } });
       const r = (await post('/payouts/requests', managerToken, { entitlementIds: [(await share())?.id] }).expect(201)).body.data;
+      // web: Team payouts → My earnings lists the Manager's own items only; My team shows the Manager's own code
+      const mine = (await api().get(`/api/v1/payouts/entitlements?advisorId=${managerId}`).set(auth(managerToken)).expect(200)).body.data;
+      expect(mine).toMatchObject([{ kind: 'REFERRAL', advisor: { id: managerId }, sourceAdvisor: { id: who.up.id } }]);
+      const codes = (await api().get('/api/v1/agent-codes').set(auth(managerToken)).expect(200)).body.data as Array<{ ownerUserId: string; status: string }>;
+      expect(codes.every((c) => c.ownerUserId === managerId)).toBe(true);
       expect(r).toMatchObject({ managerStepRequired: false, items: [{ kind: 'REFERRAL', sourceAdvisor: { id: who.up.id } }] });
       await post(`/payouts/requests/${r.id}/approvals`, managerToken, { decision: 'APPROVED' }).expect(403);
       expect((await post(`/payouts/requests/${r.id}/approvals`, adminToken, { decision: 'APPROVED', amountInr: 250 }).expect(201)).body.data).toMatchObject({ state: 'APPROVED', totalAmountInr: 250 });
