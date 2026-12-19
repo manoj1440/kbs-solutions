@@ -17,7 +17,7 @@ export interface EntitlementDto {
   triggerFieldValue: string;
   rule: { id: string; name: string; version: number } | null;
   lead: { id: string; publicRef: string; customerFullName: string };
-  /** F-824: REFERRAL = a share on a lead of `sourceAdvisor`, an Advisor who joined with the payee's code */
+  /** F-824: REFERRAL = a share on a lead of `sourceAdvisor`, an Advisor who joined with the code of the payee (an Advisor or a Manager) */
   kind?: string;
   sourceAdvisor?: { id: string; fullName: string } | null;
 
@@ -60,7 +60,7 @@ export function EntitlementsTable({ rows, leadBase }: { rows: EntitlementDto[]; 
     }),
     c.accessor((r) => r.advisor.fullName, {
       id: 'advisor',
-      header: 'Advisor',
+      header: 'Paid to',
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           <Avatar name={row.original.advisor.fullName} size="sm" />

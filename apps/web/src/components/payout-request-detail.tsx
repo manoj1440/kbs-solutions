@@ -47,7 +47,7 @@ export interface PayoutRequestDto {
   state: string;
   advisor: { id: string; fullName: string };
   managerApprover: { id: string; fullName: string } | null;
-  /** false = requested by a Manager for their own leads: the Admin alone approves (F-823). */
+  /** false = requested by a Manager for themselves: the Admin alone approves (F-823, F-825). */
   managerStepRequired?: boolean;
   itemCount: number;
   totalAmountInr: number | null;
@@ -145,7 +145,7 @@ export async function PayoutRequestDetail({
           title="Approvals"
           description={
             r.managerStepRequired === false
-              ? 'Requested by a Manager for their own leads: there is no Manager step, the Admin approves. Nobody approves their own request.'
+              ? 'Requested by a Manager for themselves (own cards or team shares): there is no Manager step, the Admin approves. Nobody approves their own request.'
               : 'Both the assigned Manager and the Admin must approve. One person never holds both.'
           }
         >

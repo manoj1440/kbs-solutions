@@ -189,7 +189,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {prev ? <DeltaBadge current={earned} previous={prev.payoutEarnedInr} suffix="" /> : null}
               <span>
-                {business.payouts.eligible.value} card events · {formatInr(business.payouts.paid.amountInr ?? 0)} paid {prev ? `· ${prevLabel}` : ''}
+                {business.payouts.eligible.value} payouts · {formatInr(business.payouts.paid.amountInr ?? 0)} paid {prev ? `· ${prevLabel}` : ''}
               </span>
             </p>
           </div>

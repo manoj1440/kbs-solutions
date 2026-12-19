@@ -65,7 +65,7 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
   ]);
   const t = d.totals;
   const tiles: { label: string; tot: Tot; hint: string; color: Tone; inEligible?: boolean }[] = [
-    { label: 'Eligible card events', tot: t.eligible, hint: 'Bank-reported, under approved rules', color: 'indigo' },
+    { label: 'Eligible payouts', tot: t.eligible, hint: 'activated cards and team shares', color: 'indigo' },
     { label: 'Available to claim', tot: t.available, hint: 'not reserved or paid', color: 'teal', inEligible: true },
     { label: 'Requested', tot: t.requested, hint: 'awaiting approvals', color: 'sky', inEligible: true },
     { label: 'Approved, unpaid', tot: t.approvedUnpaid, hint: 'Accounts payment pending', color: 'violet', inEligible: true },
@@ -153,7 +153,7 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
                   </div>
                 ))}
               <div className="mt-1 flex items-center justify-between gap-3 border-t border-border-subtle pt-3 text-ui">
-                <span className="text-muted-foreground">Eligible card events ({t.eligible.count})</span>
+                <span className="text-muted-foreground">Eligible payouts ({t.eligible.count})</span>
                 <span className="font-semibold text-foreground tabular-nums">{formatInr(eligibleAmount)}</span>
               </div>
             </div>

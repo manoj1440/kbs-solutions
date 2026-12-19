@@ -5,11 +5,19 @@ import { Button } from '@/components/ui/button';
 import { MiniStat, StatStrip } from '@/components/ui/kit';
 import { TrainingTeamTable } from '@/components/training-team-table';
 import { apiFetch } from '@/lib/api';
+import { requireRole } from '@/lib/require-role';
 import type { TrainingTeamRow } from '@/lib/training-types';
 
 import { type TeamAdvisorRow, TeamAdvisorsTable } from './team-advisors-table';
 
 export const metadata = { title: 'My team' };
+
+interface AgentCode {
+  code: string;
+  ownerUserId: string;
+  status: string;
+  expiresAt: string | null;
+}
 
 interface TeamUser extends TeamAdvisorRow {
   employeeCode: string | null;
@@ -19,7 +27,16 @@ interface TeamUser extends TeamAdvisorRow {
 
 /** F-201/F-105 → F-811: Manager team list. Training columns arrive with F-205. */
 export default async function ManagerTeam() {
-  const [users, team] = await Promise.all([apiFetch<TeamUser[]>('/users?pageSize=200'), apiFetch<TrainingTeamRow[]>('/training/team')]);
+  const [{ user }, users, team, agentCodes] = await Promise.all([
+    requireRole('MANAGER', 'ADMIN'),
+    apiFetch<TeamUser[]>('/users?pageSize=200'),
+    apiFetch<TrainingTeamRow[]>('/training/team'),
+    apiFetch<AgentCode[]>('/agent-codes')
+      .then((r) => r.data)
+      .catch(() => [] as AgentCode[]),
+  ]);
+  // the Admin gets every code from this endpoint, so keep only the viewer's own usable one
+  const myCode = agentCodes.find((c) => c.ownerUserId === user.id && c.status === 'ACTIVE' && (!c.expiresAt || new Date(c.expiresAt) > new Date()))?.code;
   const telecallers = users.data.filter((u) => u.role === 'TELECALLER');
   const advisors = users.data.filter((u) => u.role === 'ADVISOR');
   const passed = team.data.filter((r) => r.status === 'PASSED').length;
@@ -51,7 +68,7 @@ export default async function ManagerTeam() {
           </div>
         </section>
         <section aria-label="Advisors" className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-          <div className="border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">Advisors · who applied one of your Agent Codes</div>
+          <div className="border-b border-border-subtle px-4 py-2.5 text-xs text-muted-foreground">Advisors who joined with your Agent Code{myCode ? <> <code className="rounded-md bg-muted px-1.5 py-0.5 font-semibold text-foreground select-all">{myCode}</code></> : null}. You earn a share when the bank activates a card on one of their leads.</div>
           <div className="max-h-[32rem] min-h-0 flex-1 overflow-y-auto">
             <TeamAdvisorsTable rows={advisors} />
           </div>
