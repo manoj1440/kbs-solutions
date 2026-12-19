@@ -1,4 +1,5 @@
 import {
+  AWAITING_BANK_UPDATE,
   formatDateTime,
   payoutStateLabel,
   payoutStateTone,
@@ -43,7 +44,10 @@ export const ActivationBadge = (p: { field: StatusField }) => (
   <StatusBadge kind="activation" label="Activation" field={p.field} />
 );
 
-/** Three bank fields side by side as labelled cells — used on lead cards and lead headers. */
+/**
+ * F-828: the three bank fields one under the other, so every lead has the same height and the bank's text has room.
+ * A field the bank has not reported stays on its own line in quiet text, without a dot.
+ */
 export function StatusTrio({
   stage,
   decision,
@@ -53,25 +57,35 @@ export function StatusTrio({
   decision: StatusField;
   activation: StatusField;
 }) {
-  const cells: [string, StatusKind, StatusField][] = [
+  const rows: [string, StatusKind, StatusField][] = [
     ['Stage', 'stage', stage],
     ['Decision', 'decision', decision],
     ['Activation', 'activation', activation],
   ];
   return (
-    <View className="flex-row gap-2">
-      {cells.map(([label, kind, f]) => {
-        const t = toneColors[statusTone(kind, f)];
+    <View className="gap-1.5 border-t border-line pt-3">
+      {rows.map(([label, kind, f]) => {
+        const quiet = f.display === AWAITING_BANK_UPDATE || f.display === 'Not reported';
         return (
           <View
             key={label}
+            accessible
             accessibilityLabel={`${label}: ${f.display}`}
-            className="flex-1 gap-1 rounded-lg bg-raised px-3 py-2.5"
+            className="flex-row items-start gap-3"
           >
-            <RNText className="font-normal text-xs text-[#737373]">{label}</RNText>
-            <View className="flex-row items-start gap-1.5">
-              <View className="mt-1.5 h-1.5 w-1.5 rounded-full" style={{ backgroundColor: t.fg }} />
-              <RNText className="flex-1 font-medium text-sm text-ink">{f.display}</RNText>
+            <RNText className="w-20 font-normal text-sm text-[#737373]">{label}</RNText>
+            <View className="flex-1 flex-row items-start gap-1.5">
+              {quiet ? null : (
+                <View
+                  className="mt-[7px] h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: toneColors[statusTone(kind, f)].fg }}
+                />
+              )}
+              <RNText
+                className={`flex-1 text-sm ${quiet ? 'font-normal text-[#737373]' : 'font-medium text-ink'}`}
+              >
+                {f.display}
+              </RNText>
             </View>
           </View>
         );

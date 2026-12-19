@@ -27,13 +27,22 @@ import {
 import { api } from '@/lib/api';
 import { colors } from '@/lib/theme';
 
-function Mini({ label, value, last }: { label: string; value: number; last?: boolean }) {
+function Mini({ label, value, amount }: { label: string; value: number; amount?: number }) {
   return (
-    <View className={`flex-1 items-center py-1 ${last ? '' : 'border-r border-line'}`}>
-      <RNText className="font-medium text-lg text-ink tabular-nums">{value}</RNText>
-      <RNText numberOfLines={1} className="font-normal text-xs text-[#525252]">
+    <View className="flex-1">
+      <RNText numberOfLines={1} className="font-normal text-xs text-[#737373]">
         {label}
       </RNText>
+      <RNText className="font-medium text-base text-ink tabular-nums">{value}</RNText>
+      {amount !== undefined ? (
+        <RNText
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          className="font-normal text-xs text-[#525252] tabular-nums"
+        >
+          {formatInr(amount)}
+        </RNText>
+      ) : null}
     </View>
   );
 }
@@ -67,23 +76,27 @@ function AdvisorCard({ r, index }: { r: AdvisorTeamRow; index: number }) {
           />
           <Icon name="chevron-forward" size={16} color={colors.subtle} />
         </View>
-        <View className="flex-row rounded-lg bg-raised py-2">
+        <View className="flex-row gap-3 border-t border-line pt-3">
           <Mini label="Leads" value={r.leads.created.value} />
           <Mini label="With bank status" value={r.leads.misMatched.value} />
-          <Mini label="Awaiting bank" value={r.leads.awaitingMis.value} last />
+          <Mini label="Awaiting bank" value={r.leads.awaitingMis.value} />
         </View>
-        <View className="flex-row items-start gap-2">
-          <Icon name="wallet-outline" size={16} color={colors.subtle} style={{ marginTop: 0 }} />
-          <Muted className="flex-1 text-xs tabular-nums">
-            Eligible {r.payouts.eligible.value} (
-            {formatInr(r.payouts.eligible.amountInr ?? 0)}) · approved unpaid{' '}
-            {r.payouts.approvedUnpaid.value} · paid {r.payouts.paid.value} (
-            {formatInr(r.payouts.paid.amountInr ?? 0)})
-          </Muted>
+        <View className="flex-row gap-3 border-t border-line pt-3">
+          <Mini
+            label="Eligible"
+            value={r.payouts.eligible.value}
+            amount={r.payouts.eligible.amountInr ?? 0}
+          />
+          <Mini
+            label="Approved, unpaid"
+            value={r.payouts.approvedUnpaid.value}
+            amount={r.payouts.approvedUnpaid.amountInr}
+          />
+          <Mini label="Paid" value={r.payouts.paid.value} amount={r.payouts.paid.amountInr ?? 0} />
         </View>
         {r.awaitingManagerApproval ? (
           <Badge
-            label={`${r.awaitingManagerApproval} request(s) awaiting Manager`}
+            label={`${r.awaitingManagerApproval} request${r.awaitingManagerApproval === 1 ? '' : 's'} awaiting Manager`}
             variant="warning"
             icon="time-outline"
           />

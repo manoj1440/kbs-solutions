@@ -38,7 +38,7 @@ env:
     element: "Bina Lead One"
 - tapOn: "Bina Lead One"
 - assertVisible: "Advisor · Bina Advisor"
-- assertVisible: "V + ACTIVE"
+- assertVisible: ".*V \\+ ACTIVE.*"
 - assertNotVisible: ".*₹1,200.*"
 - scrollUntilVisible:
     element: "Employment"

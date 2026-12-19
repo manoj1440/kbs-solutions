@@ -4,6 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { setStatusBarStyle } from 'expo-status-bar';
 import { cssInterop } from 'nativewind';
 import {
+  Children,
   forwardRef,
   useCallback,
   useEffect,
@@ -882,7 +883,8 @@ export function Callout({
             {title}
           </RNText>
         ) : null}
-        {typeof children === 'string' ? (
+        {/* text with a value in it arrives as several strings, so look at every part */}
+        {Children.toArray(children).every((c) => typeof c !== 'object') ? (
           <RNText className="font-normal text-sm text-[#525252]">{children}</RNText>
         ) : (
           children
@@ -1045,39 +1047,48 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   );
 }
 
+/** F-828: related figures (`StatTile` / `MetricTile`) share one card, two per line, divided by hairlines. */
+export function FigureGrid({ children }: PropsWithChildren) {
+  return (
+    <View className="flex-row flex-wrap overflow-hidden rounded-2xl bg-white" style={shadow.sm}>
+      {Children.toArray(children).map((child, i) => (
+        <View
+          key={i}
+          className={cx(
+            'w-1/2',
+            i % 2 === 1 && 'border-l border-line',
+            i > 1 && 'border-t border-line',
+          )}
+        >
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** One figure inside a `FigureGrid`: label, value, hint. `tone="gold"` marks the one key figure on a screen. */
 export function StatTile({
   label,
   value,
-  icon,
   tone = 'default',
   hint,
-  onPress,
-  className,
 }: {
   label: string;
   value: string;
-  icon?: IconName;
   tone?: Tone | 'gold';
   hint?: string;
-  onPress?: () => void;
-  className?: string;
 }) {
-  // stat tiles are numbers: label, figure, hint. `icon` / `tone` are accepted for older call sites and not drawn —
-  // they only decorated the tile. `tone="gold"` marks the one key figure on a screen in the accent.
-  void icon;
-  const inner = (
-    <>
-      <View className="flex-row items-center justify-between gap-2">
-        <RNText numberOfLines={1} className="flex-1 font-normal text-sm text-[#525252]">
-          {label}
-        </RNText>
-        {onPress ? <Ionicons name="chevron-forward" size={16} color={colors.subtle} /> : null}
-      </View>
+  return (
+    <View className="px-4 py-3.5">
+      <RNText numberOfLines={1} className="font-normal text-sm text-[#525252]">
+        {label}
+      </RNText>
       <RNText
         numberOfLines={1}
         adjustsFontSizeToFit
         className={cx(
-          'mt-2 font-medium text-xl tabular-nums',
+          'mt-1 font-medium text-xl tabular-nums',
           tone === 'gold' ? 'text-gold' : 'text-ink',
         )}
       >
@@ -1088,12 +1099,7 @@ export function StatTile({
           {hint}
         </RNText>
       ) : null}
-    </>
-  );
-  return (
-    <Card variant="elevated" onPress={onPress} className={cx('flex-1 p-4', className)}>
-      {inner}
-    </Card>
+    </View>
   );
 }
 

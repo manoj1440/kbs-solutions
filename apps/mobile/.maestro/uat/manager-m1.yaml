@@ -27,8 +27,8 @@ env:
 - tapOn: "Advisors"
 - assertVisible: "Arjun Advisor"
 - assertVisible: "Anita Advisor"
-- assertVisible: ".*paid 2 \\(₹3,000.00\\).*"
-- assertVisible: ".*paid 2 \\(₹2,500.50\\).*"
+- assertVisible: "₹3,000.00"
+- assertVisible: "₹2,500.50"
 - assertNotVisible: "Aman Advisor"
 - assertNotVisible: "Alok Advisor"
 # F-822: every lead of an Advisor, with full detail

@@ -11,13 +11,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text as RNText, View } from 'react-native';
 
-import {
-  ActivationBadge,
-  DecisionBadge,
-  ProvenanceChip,
-  StageBadge,
-  StatusTrio,
-} from '@/components/status';
+import { ProvenanceChip, StatusTrio } from '@/components/status';
 import { TimelineItem } from '@/components/team';
 import {
   AppBar,
@@ -125,15 +119,7 @@ export function ReadOnlyLeadView({ id }: { id: string }) {
     }, [load]),
   );
   return (
-    <Screen
-      scroll
-      header={
-        <AppBar
-          title={l ? l.customer.name : 'Lead'}
-          subtitle={l ? `KBS ${l.kbsRef} · read-only` : 'Read-only'}
-        />
-      }
-    >
+    <Screen scroll header={<AppBar title="Lead" subtitle="Read-only" />}>
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!l && !error ? (
         <View className="gap-3">
@@ -163,16 +149,13 @@ export function ReadOnlyLeadView({ id }: { id: string }) {
                   ) : null}
                 </View>
               </View>
-              <StatusTrio stage={l.stage} decision={l.decision} activation={l.activation} />
             </Card>
           </Appear>
 
           <Appear index={1}>
             <Card className="gap-2.5">
               <Text className="font-medium text-base">Bank status</Text>
-              <StageBadge field={l.stage} />
-              <DecisionBadge field={l.decision} />
-              <ActivationBadge field={l.activation} />
+              <StatusTrio stage={l.stage} decision={l.decision} activation={l.activation} />
               <ProvenanceChip provenance="BANK_MIS" asOf={l.lastMatchedAt} />
               {l.bankStatus.matched ? null : (
                 <Muted className="text-xs">The bank has not reported a status yet.</Muted>

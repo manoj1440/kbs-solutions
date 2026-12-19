@@ -290,15 +290,7 @@ function TelecallerDetailView({ id }: { id: string }) {
   const connected = ops ? ops.attempts.filter((a) => a.providerState === 'ENDED').length : 0;
 
   return (
-    <Screen
-      scroll
-      header={
-        <AppBar
-          title={d?.telecaller.fullName ?? 'Telecaller'}
-          subtitle={d?.telecaller.employeeCode ?? 'Telecaller'}
-        />
-      }
-    >
+    <Screen scroll header={<AppBar title="Telecaller" />}>
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!d && !error ? (
         <View className="gap-3">

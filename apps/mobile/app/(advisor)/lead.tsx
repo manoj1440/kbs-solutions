@@ -245,7 +245,7 @@ function LeadView({ id }: { id: string }) {
       scroll
       refreshing={refreshing}
       onRefresh={() => void refresh()}
-      header={<AppBar title={l.customer.name} />}
+      header={<AppBar title="Lead" />}
     >
       {error ? <ErrorText>{error}</ErrorText> : null}
 

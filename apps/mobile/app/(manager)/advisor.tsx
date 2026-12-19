@@ -30,6 +30,7 @@ import {
   SectionHeader,
   SkeletonList,
   Text,
+  FigureGrid,
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import { colors } from '@/lib/theme';
@@ -107,7 +108,7 @@ function ManagerAdvisorView({ id }: { id: string }) {
       scroll
       refreshing={loading && loaded}
       onRefresh={() => void load()}
-      header={<AppBar title={row?.user.fullName || 'Advisor'} />}
+      header={<AppBar title="Advisor" />}
     >
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!loaded ? <SkeletonList rows={4} /> : null}
@@ -155,34 +156,14 @@ function ManagerAdvisorView({ id }: { id: string }) {
 
           <Appear index={1} className="gap-3">
             <SectionHeader title="Leads & payouts" />
-            <View className="flex-row gap-3">
-              <MetricTile className="flex-1" label="Leads created" m={row.leads.created} />
-              <MetricTile className="flex-1" label="With bank status" m={row.leads.misMatched} />
-            </View>
-            <View className="flex-row gap-3">
-              <MetricTile
-                className="flex-1"
-                label="Eligible events"
-                m={row.payouts.eligible}
-                money
-              />
-              <MetricTile
-                className="flex-1"
-                label="Available to claim"
-                m={row.payouts.available}
-                money
-                tone="gold"
-              />
-            </View>
-            <View className="flex-row gap-3">
-              <MetricTile
-                className="flex-1"
-                label="Approved, unpaid"
-                m={row.payouts.approvedUnpaid}
-                money
-              />
-              <MetricTile className="flex-1" label="Paid events" m={row.payouts.paid} money />
-            </View>
+            <FigureGrid>
+              <MetricTile label="Leads created" m={row.leads.created} />
+              <MetricTile label="With bank status" m={row.leads.misMatched} />
+              <MetricTile label="Eligible events" m={row.payouts.eligible} money />
+              <MetricTile label="Available to claim" m={row.payouts.available} money tone="gold" />
+              <MetricTile label="Approved, unpaid" m={row.payouts.approvedUnpaid} money />
+              <MetricTile label="Paid events" m={row.payouts.paid} money />
+            </FigureGrid>
           </Appear>
 
           <Appear index={2} className="gap-3">
@@ -251,7 +232,7 @@ function ManagerAdvisorView({ id }: { id: string }) {
                   <PayoutStateBadge state={r.state} />
                 </View>
                 <Muted className="text-xs">
-                  {r.publicRef} · {r.itemCount} card event(s) · submitted{' '}
+                  {r.publicRef} · {r.itemCount} card event{r.itemCount === 1 ? '' : 's'} · submitted{' '}
                   {formatDateTime(r.submittedAt)}
                 </Muted>
                 {r.outstanding.length ? (

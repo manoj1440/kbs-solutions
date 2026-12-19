@@ -60,36 +60,31 @@ export function SourceTag({ source, light }: { source: string; light?: boolean }
   );
 }
 
-/** White metric tile with value, label, optional money/denominator and the source label. */
+/** One dashboard figure inside a `FigureGrid`: label, value, optional money/denominator and the source label. */
 export function MetricTile({
   label,
   m,
   money,
-  icon,
   tone = 'default',
-  className,
 }: {
   label: string;
   m: MetricLike;
   money?: boolean;
-  icon?: IconName;
   tone?: Tone | 'gold';
-  className?: string;
 }) {
-  void icon;
   return (
-    <Card
+    <View
+      accessible
       accessibilityLabel={`${label}: ${m.value}, ${metricMeta(m, money)}`}
-      className={`p-4 ${className ?? ''}`}
+      className="px-4 py-3.5"
     >
-      {/* `icon` / `tone` only decorated the tile — the label, the figure and its source carry it */}
       <RNText numberOfLines={1} className="font-normal text-sm text-[#525252]">
         {label}
       </RNText>
       <RNText
         numberOfLines={1}
         adjustsFontSizeToFit
-        className={`mt-2 font-medium text-xl tabular-nums ${tone === 'gold' ? 'text-gold' : 'text-ink'}`}
+        className={`mt-1 font-medium text-xl tabular-nums ${tone === 'gold' ? 'text-gold' : 'text-ink'}`}
       >
         {m.value}
       </RNText>
@@ -103,10 +98,10 @@ export function MetricTile({
           {m.denominator ? `of ${m.denominator.value}` : ''}
         </RNText>
       ) : null}
-      <View className="mt-2">
+      <View className="mt-1.5">
         <SourceTag source={m.source} />
       </View>
-    </Card>
+    </View>
   );
 }
 
@@ -187,7 +182,7 @@ export function DistributionCard({
       <View>
         <RNText className="font-medium text-base text-ink">{title}</RNText>
         <RNText className="font-normal text-xs text-[#737373] tabular-nums">
-          As reported by the bank · {d.denominator.value} leads
+          As reported by the bank · {d.denominator.value} lead{d.denominator.value === 1 ? '' : 's'}
         </RNText>
       </View>
       {d.buckets.map((b) => {

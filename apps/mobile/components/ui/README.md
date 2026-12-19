@@ -24,7 +24,7 @@ F-820 (session 26) replaced the F-818 glass look. Canvas is a flat neutral `#F4F
 ## Components (`@/components/ui`)
 
 Typography: `Text`, `Heading`, `Display`, `Muted`, `Overline`, `Label`, `ErrorText`.
-Surfaces: `Glass`, `GlassScope`, `Icon`, `Gradient`, `PressableScale`, `Appear`, `Card` (`variant` elevated|outline|tinted|flat, optional `onPress`), `Badge` (`variant` default|secondary|success|warning|destructive|info|unknown, `dot`, `icon`, `solid`, `size`), `Chip`, `Segmented`, `Avatar`, `IconCircle`, `ProgressBar`, `Divider`, `Skeleton`, `SkeletonList`, `KeyValue`, `Callout` (info|warning|danger|success|neutral), `SectionHeader`, `ListItem`, `EmptyState`, `ErrorState`, `StatTile`, `Stepper`, `ChoiceRow`.
+Surfaces: `Glass`, `GlassScope`, `Icon`, `Gradient`, `PressableScale`, `Appear`, `Card` (`variant` elevated|outline|tinted|flat, optional `onPress`), `Badge` (`variant` default|secondary|success|warning|destructive|info|unknown, `dot`, `icon`, `solid`, `size`), `Chip`, `Segmented`, `Avatar`, `IconCircle`, `ProgressBar`, `Divider`, `Skeleton`, `SkeletonList`, `KeyValue`, `Callout` (info|warning|danger|success|neutral), `SectionHeader`, `ListItem`, `EmptyState`, `ErrorState`, `FigureGrid` (wraps `StatTile` / `MetricTile`: one card, two per line, F-828), `StatTile`, `Stepper`, `ChoiceRow`.
 Actions: `Button` (`variant` default(graphite)|gold(accent)|secondary|outline|destructive|ghost|light, `size` sm|md|lg, `icon`, `iconRight`, `loading`), `IconButton` (`tone` plain|light|soft, `badge`).
 Inputs: `Input` (`label`, `icon`, `prefix`, `error`, `hint`, `right`, `multiline`).
 Layout: `Screen`, `AppBar` (`title`, `subtitle`, `right`, `light`, `large`, `back`), `HeroHeader`, `StickyFooter`, `BottomSheet` (`open`, `onClose`, `title`, `footer`).

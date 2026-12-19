@@ -223,8 +223,8 @@ function PayoutRequestView({ id }: { id: string }) {
               : `${r.itemCount} card${r.itemCount === 1 ? '' : 's'}`}
           </RNText>
           <RNText className="mt-1 font-normal text-sm text-[#525252]">
-            {r.itemCount} card event(s) · submitted {formatDateTime(r.submittedAt)} by{' '}
-            {r.advisor.fullName}
+            {r.itemCount} card event{r.itemCount === 1 ? '' : 's'} · submitted{' '}
+            {formatDateTime(r.submittedAt)} by {r.advisor.fullName}
           </RNText>
         </View>
       </Appear>

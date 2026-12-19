@@ -29,6 +29,7 @@ import {
   SkeletonList,
   Text,
   HeroCard,
+  FigureGrid,
 } from '@/components/ui';
 import { TodayCard, todayLabel } from '@/components/today';
 import { api } from '@/lib/api';
@@ -323,7 +324,7 @@ export default function ManagerHome() {
               </HeroCard>
             </HeroHeader>
 
-            <View className="mt-5 gap-6 px-4">
+            <View className="gap-6 px-4">
               <Appear index={1}>
                 <TodayCard
                   loaded={loaded}
@@ -401,32 +402,16 @@ export default function ManagerHome() {
                     action="Advisors"
                     onAction={() => router.push('/(manager)/advisors')}
                   />
-                  <View className="flex-row gap-3">
+                  <FigureGrid>
+                    <MetricTile label="Leads created" m={s.advisors.leads.created} />
+                    <MetricTile label="With bank status" m={s.advisors.leads.misMatched} />
                     <MetricTile
-                      className="flex-1"
-                      label="Leads created"
-                      m={s.advisors.leads.created}
-                    />
-                    <MetricTile
-                      className="flex-1"
-                      label="With bank status"
-                      m={s.advisors.leads.misMatched}
-                    />
-                  </View>
-                  <View className="flex-row gap-3">
-                    <MetricTile
-                      className="flex-1"
                       label="Approved, unpaid"
                       m={s.advisors.payouts.approvedUnpaid}
                       money
                     />
-                    <MetricTile
-                      className="flex-1"
-                      label="Paid events"
-                      m={s.advisors.payouts.paid}
-                      money
-                    />
-                  </View>
+                    <MetricTile label="Paid events" m={s.advisors.payouts.paid} money />
+                  </FigureGrid>
                 </Appear>
               ) : null}
 

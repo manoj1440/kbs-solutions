@@ -1,7 +1,6 @@
 import { ApiClientError } from '@kbs/shared';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
 
 import { InterestCard, type InterestView } from '@/components/interest-card';
 import {
@@ -15,6 +14,7 @@ import {
   Segmented,
   SkeletonList,
   StatTile,
+  FigureGrid,
 } from '@/components/ui';
 import { api } from '@/lib/api';
 
@@ -86,77 +86,50 @@ export default function PerformanceScreen() {
         <>
           <Appear className="gap-3">
             <SectionHeader title="Today" />
-            <View className="flex-row gap-3">
+            <FigureGrid>
               <StatTile
-                className="flex-1"
                 label="Calls"
                 value={String(p.today.attempts)}
                 hint={`${p.today.connected} connected`}
               />
-              <StatTile className="flex-1" label="Talk time" value={minutes(p.today.talkTimeSec)} />
-            </View>
-            <View className="flex-row gap-3">
+              <StatTile label="Talk time" value={minutes(p.today.talkTimeSec)} />
+              <StatTile label="Interested" value={String(p.today.interests)} tone="gold" />
               <StatTile
-                className="flex-1"
-                label="Interested"
-                value={String(p.today.interests)}
-                tone="gold"
-              />
-              <StatTile
-                className="flex-1"
                 label="In queue"
                 value={String(p.queueSize)}
                 hint={p.followUpsDue ? `${p.followUpsDue} follow-ups due` : undefined}
               />
-            </View>
+            </FigureGrid>
           </Appear>
 
           <Appear index={1} className="gap-3">
             <SectionHeader title="Last 30 days" />
-            <View className="flex-row gap-3">
+            <FigureGrid>
               <StatTile
-                className="flex-1"
                 label="Calls"
                 value={String(p.period.attempts)}
                 hint={`${p.period.connected} connected`}
               />
               <StatTile
-                className="flex-1"
                 label="Links sent"
                 value={String(p.period.shares.APPLICATION_LINK ?? 0)}
                 hint={`${p.period.shares.BENEFIT_PDF ?? 0} PDFs`}
               />
-            </View>
+            </FigureGrid>
           </Appear>
 
           <Appear index={2} className="gap-3">
             <SectionHeader title="Applications" />
-            <View className="flex-row gap-3">
+            <FigureGrid>
               <StatTile
-                className="flex-1"
                 label="Approved"
                 value={String(a.APPROVED)}
                 hint={a.activated ? `${a.activated} activated` : undefined}
               />
-              <StatTile
-                className="flex-1"
-                label="In process"
-                value={String(a.IN_PROCESS + a.AWAITING_BANK_UPDATE)}
-              />
-            </View>
-            <View className="flex-row gap-3">
-              <StatTile
-                className="flex-1"
-                label="Declined"
-                value={String(a.DECLINED)}
-                tone="destructive"
-              />
-              <StatTile
-                className="flex-1"
-                label="Need app no."
-                value={String(a.AWAITING_REFERENCE)}
-              />
-            </View>
+              <StatTile label="In process" value={String(a.IN_PROCESS + a.AWAITING_BANK_UPDATE)} />
+              <StatTile label="Declined" value={String(a.DECLINED)} tone="destructive" />
+              <StatTile label="Need app no." value={String(a.AWAITING_REFERENCE)} />
+            </FigureGrid>
             <Muted>Add the application number so the bank status can appear here</Muted>
           </Appear>
 

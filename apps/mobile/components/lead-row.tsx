@@ -44,7 +44,7 @@ export function LeadRow({ row, onPress }: { row: LeadStatusRow; onPress: () => v
             {!refVerified ? <Badge label="unverified" variant="warning" size="sm" /> : null}
           </View>
         ) : (
-          <Muted className="text-xs">Bank reference not yet available</Muted>
+          <Muted className="text-xs">No bank reference yet</Muted>
         )}
         {row.possibleCollision ? (
           <Badge label="possible duplicate" variant="warning" size="sm" icon="copy-outline" />

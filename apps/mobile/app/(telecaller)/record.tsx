@@ -142,7 +142,7 @@ function RecordView({ id }: { id: string }) {
   );
 
   return (
-    <Screen scroll header={<AppBar title={rec?.fullName ?? 'Customer'} />}>
+    <Screen scroll header={<AppBar title="Customer" />}>
       {error ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!rec && !error ? (
         <View className="gap-3">

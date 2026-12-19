@@ -195,7 +195,7 @@ export default function AdvisorHome() {
         </View>
       </HeroHeader>
 
-      <View className="gap-5 px-4 pt-4">
+      <View className="gap-5 px-4">
         <Appear index={1}>
           <HeroCard>
             <RNText className="font-normal text-md text-white/70">Total earnings</RNText>

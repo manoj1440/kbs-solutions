@@ -72,7 +72,9 @@ function RequestCard({ item, index, mine }: { item: Row; index: number; mine: bo
             </RNText>
             {item.totalAmountInr != null ? (
               <View className="mb-1 flex-row items-center gap-1">
-                <Muted className="text-xs tabular-nums">{item.itemCount} card event(s)</Muted>
+                <Muted className="text-xs tabular-nums">
+                  {item.itemCount} card event{item.itemCount === 1 ? '' : 's'}
+                </Muted>
               </View>
             ) : null}
           </View>

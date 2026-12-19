@@ -10,7 +10,7 @@ import { useCallback, useState } from 'react';
 import { Text as RNText, View } from 'react-native';
 
 import { CheckBox, MetaLine } from '@/components/advisor/parts';
-import { PayoutStateBadge } from '@/components/status';
+import { PROVENANCE_DOT, PayoutStateBadge } from '@/components/status';
 import {
   Appear,
   Badge,
@@ -56,7 +56,7 @@ interface LedgerRow {
   payableUnderRule: { name: string; version: number } | null;
   amountInr: number;
   eligibleAt: string;
-    request: { id: string; publicRef: string; state: string; submittedAt: string } | null;
+  request: { id: string; publicRef: string; state: string; submittedAt: string } | null;
   reviewReason: string | null;
 }
 interface Tot {
@@ -213,7 +213,7 @@ export default function Payouts() {
         </RNText>
       </HeroHeader>
 
-      <View className="gap-4 px-4 pt-4">
+      <View className="gap-4 px-4">
         <Appear index={1}>
           <View className="rounded-2xl bg-white p-4">
             <RNText className="font-normal text-sm text-[#525252]">Total earnings</RNText>
@@ -279,16 +279,14 @@ export default function Payouts() {
                   Team shares: {shares.length} of {ledger?.rows.length}
                 </RNText>
                 <Muted className="text-xs">
-                  {sharesIn('ELIGIBLE_AVAILABLE')} to claim, {sharesIn('PAID')} paid. Earned on cards
-                  of Advisors who joined with your code.
+                  {sharesIn('ELIGIBLE_AVAILABLE')} to claim, {sharesIn('PAID')} paid. Earned on
+                  cards of Advisors who joined with your code.
                 </Muted>
               </View>
             ) : null}
             <View className="border-t border-line pt-3">
               {ledger ? (
-                <MetaLine icon="business-outline">
-                  As of {formatDateTime(ledger.asOf)}
-                </MetaLine>
+                <MetaLine icon="business-outline">As of {formatDateTime(ledger.asOf)}</MetaLine>
               ) : null}
             </View>
           </View>
@@ -382,8 +380,12 @@ export default function Payouts() {
                       dot
                       size="sm"
                     />
-                    <View className="rounded-md bg-[#F1ECFB] px-2 py-0.5">
-                      <RNText className="font-medium text-xs text-[#5B2BA8]">
+                    <View className="flex-shrink flex-row items-center gap-1.5">
+                      <View
+                        className="h-1.5 w-1.5 rounded-full"
+                        style={{ backgroundColor: PROVENANCE_DOT.BANK_MIS }}
+                      />
+                      <RNText className="flex-shrink font-medium text-xs text-ink">
                         Activation: {row.rawActivation}
                       </RNText>
                     </View>
@@ -430,7 +432,8 @@ export default function Payouts() {
                 <PayoutStateBadge state={r.state} />
               </View>
               <Muted className="text-xs">
-                {r.itemCount} card event(s) · {formatDateTime(r.submittedAt)}
+                {r.itemCount} card event{r.itemCount === 1 ? '' : 's'} ·{' '}
+                {formatDateTime(r.submittedAt)}
                 {r.outstanding.length
                   ? ` · outstanding: ${r.outstanding.join(' + ').toLowerCase()}`
                   : ''}
@@ -474,7 +477,9 @@ export default function Payouts() {
                 <Text className="font-medium text-md">{c.customer}</Text>
                 <Muted className="text-xs">
                   {c.kbsRef}
-                  {c.kind === 'REFERRAL' ? ` · team share, lead of ${c.sourceAdvisor?.fullName ?? 'your team'}` : ''}
+                  {c.kind === 'REFERRAL'
+                    ? ` · team share, lead of ${c.sourceAdvisor?.fullName ?? 'your team'}`
+                    : ''}
                 </Muted>
               </View>
             </View>

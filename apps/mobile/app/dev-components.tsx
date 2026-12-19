@@ -43,6 +43,7 @@ import {
   StatTile,
   Stepper,
   Text,
+  FigureGrid,
 } from '@/components/ui';
 
 const AS_OF = '2026-09-20T10:30:00.000Z';
@@ -219,24 +220,22 @@ function Gallery() {
           <KeyValue label="Employee code" value="KBS-TC-EXMZBSY3" />
           <KeyValue label="Mobile" value="+91••••••0001" last />
         </Card>
-        <View className="flex-row gap-3">
+        <FigureGrid>
           <StatTile label="Stat tile" value="42" />
           <StatTile label="Gold tone" value="₹3,000" tone="gold" hint="hint" />
-        </View>
-        <View className="flex-row gap-3">
+        </FigureGrid>
+        <FigureGrid>
           <MetricTile
-            className="flex-1"
             label="With bank status"
             m={{ value: 6, denominator: { label: 'leads', value: 7 }, source: 'BANK_MIS' }}
           />
           <MetricTile
-            className="flex-1"
             label="Approved, unpaid"
             m={{ value: 1, amountInr: 1500, source: 'KBS_PAYOUT_LEDGER' }}
             money
             tone="gold"
           />
-        </View>
+        </FigureGrid>
         <DistributionCard title="Current stage" icon="layers-outline" d={DIST} />
         <Card>
           <TimelineItem
