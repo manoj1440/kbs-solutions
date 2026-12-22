@@ -155,6 +155,13 @@ export function MiniBars({
   );
 }
 
+/** Gap between axis ticks for four steps up to `max`: a round whole number (10, 25, 40…), never 34 or 104. */
+export function axisStep(max: number) {
+  const raw = Math.max(1, max / 4);
+  const pow = 10 ** Math.floor(Math.log10(raw));
+  return [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10].map((k) => k * pow).find((s) => s >= raw && Number.isInteger(s))!;
+}
+
 /**
  * F-817 reference chart: stacked columns (bottom = `base`, top = `rest`), y-grid with 5 ticks, x labels thinned to fit.
  * Server-safe; the numbers are also in a visually hidden table (REQ-20 §20.2).
@@ -177,8 +184,7 @@ export function StackedBars({
   className?: string;
 }) {
   const totals = labels.map((_, i) => (base[i] ?? 0) + (rest[i] ?? 0));
-  const raw = Math.max(1, ...totals);
-  const step = Math.max(1, Math.ceil(raw / 4));
+  const step = axisStep(Math.max(...totals));
   const top = step * 4;
   const ticks = [4, 3, 2, 1, 0].map((k) => k * step);
   const every = Math.max(1, Math.ceil(labels.length / 6));

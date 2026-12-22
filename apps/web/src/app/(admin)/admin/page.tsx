@@ -138,6 +138,7 @@ function QueueRow({ icon: Icon, title, count, detail, href, items }: Queue) {
             </Link>
           </li>
         ))}
+        {count > items.length ? <li className="py-1.5 text-xs text-muted-foreground">{`The ${items.length} oldest of ${n(count)}`}</li> : null}
       </ul>
     </details>
   ) : (
@@ -165,11 +166,15 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const to = period.current.to ?? todayIst;
   const from = period.current.from && Date.parse(to) - Date.parse(period.current.from) >= 6 * DAY ? period.current.from : shift(to, -13);
   const trendIsPeriod = from === period.current.from;
+  // past about six weeks daily bars are too thin to read; the last week may be cut short by today
+  const trendDays = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
+  const weekly = trendDays > 45;
+  const lastWeekDays = trendDays % 7;
 
   let home: Home;
   const [homeRes, trendRes, todayRes] = await Promise.allSettled([
     apiFetch<Home>(`/dashboards/admin/home${qsStr ? `?${qsStr}` : ''}`),
-    apiFetch<AdminTrendResponse>(`/dashboards/admin/trend?from=${from}&to=${to}`),
+    apiFetch<AdminTrendResponse>(`/dashboards/admin/trend?from=${from}&to=${to}&bucket=${weekly ? 'week' : 'day'}`),
     apiFetch<AdminTodayResponse>('/dashboards/admin/today'),
   ]);
   if (homeRes.status === 'fulfilled') home = homeRes.value.data;
@@ -210,7 +215,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   ];
 
   const kpis = [
-    { label: 'Leads created', value: leads, prev: prev?.leads, hint: `${n(business.leads.awaitingMis.value)} awaiting the bank`, href: '/admin/leads' },
+    { label: 'Leads created', value: leads, prev: prev?.leads, hint: `${n(business.leads.awaitingMis.value)} awaiting bank`, href: '/admin/leads' },
     { label: 'Bank approved', value: business.approved, prev: prev?.approved, hint: `${pct(business.approved, leads)} of leads` },
     { label: 'Cards activated', value: business.activated, prev: prev?.activated, hint: `${pct(business.activated, leads)} of leads` },
     { label: 'Calls connected', value: calls.connected.value, prev: prev?.connected, hint: `${pct(calls.connected.value, calls.attempts.value)} of attempts`, href: '/admin/calling-list/performance' },
@@ -355,7 +360,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           })}
         </section>
 
-        <Panel title="Leads and approvals" note={`${trendIsPeriod ? '' : 'Last 14 days, '}${day(from)} to ${day(to)}, by lead created date`} className="lg:max-xl:col-span-2">
+        <Panel title="Leads and approvals" note={`${trendIsPeriod ? '' : 'Last 14 days, '}${day(from)} to ${day(to)}, ${weekly ? `by week${lastWeekDays ? ` (last bar: ${plural(lastWeekDays, 'day', 'days')})` : ''}` : 'by lead created date'}`} className="lg:max-xl:col-span-2">
           {trend ? (
             <div data-skeleton="block" className="mt-auto pt-4">
               <p className="mb-3 flex items-center gap-4 text-xs text-fg-2">

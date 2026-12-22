@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { axisStep } from '../src/components/ui/charts';
 import { resolvePeriod } from '../src/lib/admin-overview';
 
 // 2026-03-31 10:00 IST (a Tuesday)
@@ -33,5 +34,12 @@ describe('Admin overview: business periods', () => {
     expect(resolvePeriod({ period: '30d', from: '2026-01-10' }, NOW)).toEqual({ key: 'custom', label: 'Custom', current: { from: '2026-01-10' } });
     expect(resolvePeriod({ from: '2026-01-10', to: '2026-01-19' }, NOW)).toEqual({ key: 'custom', label: 'Custom', current: { from: '2026-01-10', to: '2026-01-19' } });
     expect(resolvePeriod({ period: 'bogus' }, NOW).key).toBe('30d');
+  });
+});
+
+describe('Admin overview: chart axis', () => {
+  it('uses round whole numbers that always cover the tallest bar', () => {
+    expect([0, 1, 4, 5, 24, 40, 136, 416, 9999].map(axisStep)).toEqual([1, 1, 1, 2, 10, 10, 40, 125, 2500]);
+    for (let max = 0; max < 5000; max++) expect(axisStep(max) * 4).toBeGreaterThanOrEqual(max);
   });
 });
