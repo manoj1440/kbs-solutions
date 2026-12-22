@@ -4,6 +4,11 @@
 
 ## Current state (as of 2026-12-22, session 37)
 
+- **Session 37, new Business overview (F-829, owner request): a simpler Admin home.** Design plan and rules: `DOCS/features/F-829-business-overview-redesign.md`.
+  - **Page:** one message with one button, then payout, leads and calls, the leads chart, what waits for action, calling, all time and recent leads. Every figure appears once.
+  - **Changed behaviour:** it opens on the last 30 days instead of Today. Web only, no API change.
+  - **Tests:** web e2e 122 passed, 2 skipped; web unit tests, types and lint pass.
+
 - **Session 37, whole-app check (F-828, owner request): both faults looked for on every page, then fixed.**
   - **How:** Admin, Manager and Accounts pages opened at six widths on a copy of the UAT data with every amount raised to ₹12,34,56,789.50, every dialog opened, text and fields measured. 49 findings before, no real one left after; one last 4 px dropdown fix came after that run.
   - **Web:** `Figure` (`kit.tsx`) sizes every large number to its box; use it for new ones. Bars stay inside their card; dialogs lost an empty 12 px strip; lead, training and Telecaller pages use columns from `lg`, because the sidebar takes 256 px of a tablet.
