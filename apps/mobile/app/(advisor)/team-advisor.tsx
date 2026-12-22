@@ -138,6 +138,8 @@ function Tile({ label, value }: { label: string; value: number | undefined }) {
       <RNText className="font-normal text-xs text-[#737373]">{label}</RNText>
       <RNText
         accessibilityLabel={`${label} ${value ?? 0}`}
+        numberOfLines={1}
+        adjustsFontSizeToFit
         className="mt-1 font-semibold text-xl text-ink tabular-nums"
       >
         {value ?? '—'}

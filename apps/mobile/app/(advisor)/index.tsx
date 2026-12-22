@@ -202,6 +202,8 @@ export default function AdvisorHome() {
             {loaded ? (
               <RNText
                 accessibilityLabel={`Total earnings ${formatInr(earnings)}`}
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 className="mt-1 font-semibold text-3xl text-white tabular-nums"
               >
                 {formatInr(earnings)}
@@ -243,7 +245,11 @@ export default function AdvisorHome() {
                   className={`flex-1 gap-0.5 ${i ? 'border-l border-white/15 pl-4' : ''}`}
                 >
                   {loaded ? (
-                    <RNText className="font-semibold text-xl text-white tabular-nums">
+                    <RNText
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      className="font-semibold text-xl text-white tabular-nums"
+                    >
                       {f.value}
                     </RNText>
                   ) : (

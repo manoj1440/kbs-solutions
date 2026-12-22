@@ -220,6 +220,8 @@ export default function Payouts() {
             {t ? (
               <RNText
                 accessibilityLabel={`Total earnings ${formatInr(t.paid.amountInr)}`}
+                numberOfLines={1}
+                adjustsFontSizeToFit
                 className="mt-1 font-medium text-3xl text-gold tabular-nums"
               >
                 {formatInr(t.paid.amountInr)}

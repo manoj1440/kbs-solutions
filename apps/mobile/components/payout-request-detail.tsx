@@ -216,6 +216,8 @@ function PayoutRequestView({ id }: { id: string }) {
           </View>
           <RNText
             accessibilityRole="header"
+            numberOfLines={1}
+            adjustsFontSizeToFit
             className="mt-2 font-medium text-3xl text-gold tabular-nums"
           >
             {r.totalAmountInr != null
@@ -291,7 +293,11 @@ function PayoutRequestView({ id }: { id: string }) {
                 variant={r.state === 'PAID' ? 'success' : 'warning'}
               />
             </View>
-            <RNText className="font-medium text-2xl text-ink tabular-nums">
+            <RNText
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              className="font-medium text-2xl text-ink tabular-nums"
+            >
               {formatInr(r.receipt.amountInr)}
             </RNText>
             <View>

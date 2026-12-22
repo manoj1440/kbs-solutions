@@ -224,7 +224,11 @@ function ManagerAdvisorView({ id }: { id: string }) {
                 className="gap-2"
               >
                 <View className="flex-row items-center justify-between gap-2">
-                  <RNText className="font-medium text-xl text-ink">
+                  <RNText
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    className="flex-1 font-medium text-xl text-ink tabular-nums"
+                  >
                     {r.totalAmountInr != null
                       ? formatInr(r.totalAmountInr)
                       : `${r.itemCount} card${r.itemCount === 1 ? '' : 's'}`}
