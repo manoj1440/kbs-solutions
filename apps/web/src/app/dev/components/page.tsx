@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ActivationBadge, DecisionBadge, FreshnessLabel, PayoutStateBadge, ProvenanceChip, StageBadge } from '@/components/status';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { DeltaBadge, MiniBars, Sparkline } from '@/components/ui/charts';
-import { DetailHeader, RailCard, StatCard, StatGrid } from '@/components/ui/kit';
+import { DetailHeader, MiniStat, RailCard, SectionCard, StatCard, StatGrid } from '@/components/ui/kit';
 import { TrendChart } from '@/components/ui/trend-chart';
 import { PAYOUT_SAMPLES, SAMPLE_AS_OF, STATUS_SAMPLES } from '@/lib/status-samples';
 
@@ -70,6 +70,17 @@ export default function ComponentGallery() {
             <StatCard label="Cards activated" value="3" delta={<DeltaBadge current={3} previous={3} />} chart={<Sparkline values={ACTIVATED} tone="sky" label="Activated, last 14 days" />} />
             <StatCard label="Payout earned" value="₹1,500" delta={<DeltaBadge current={1500} previous={0} />} />
           </StatGrid>
+          {/* the narrowest place figures sit: the Admin home's "All time" card */}
+          <div data-testid="narrow-figures" className="w-full max-w-79">
+            <SectionCard title="Figures in a narrow card">
+              <div className="grid grid-cols-2 gap-2">
+                <MiniStat label="Cards active" value={2} hint="0 inactive" tone="teal" />
+                <MiniStat label="Payout earned" value="₹3,000.00" hint="₹3,000.00 paid" tone="amber" />
+                <MiniStat label="Payout earned" value="₹12,34,567.00" tone="amber" />
+                <MiniStat label="Payout earned" value="₹12,34,56,789.00" tone="amber" />
+              </div>
+            </SectionCard>
+          </div>
           <TrendChart
             title="Leads, approvals and activations per day"
             labels={DAYS}

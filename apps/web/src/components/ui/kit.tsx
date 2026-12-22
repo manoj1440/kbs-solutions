@@ -232,6 +232,13 @@ export function EmptyState({
 /** Only these tones say something (good, needs attention, problem); the others were decoration. */
 const SIGNAL = new Set<Tone>(['emerald', 'amber', 'rose']);
 
+/** A long amount gets smaller until it fits its card: cutting it would show a wrong figure. Widths are Manrope's, in em. */
+function fitFigure(value: React.ReactNode): React.CSSProperties | undefined {
+  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
+  const em = [...String(value)].reduce((w, ch) => w + (/[.,\s]/.test(ch) ? 0.32 : 0.63), 0);
+  return { fontSize: `min(1.5rem, calc(100cqw / ${em.toFixed(2)}))` };
+}
+
 /** F-808 compact KPI for dense workspaces: label, value and one short line; `href` makes it a filter link, `active` marks the applied one. */
 export function MiniStat({
   label,
@@ -254,7 +261,11 @@ export function MiniStat({
         {SIGNAL.has(tone) ? <span className={cn('mt-[5px] size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" /> : null}
         {label}
       </span>
-      <span data-skeleton="text" className="mt-1 block text-2xl leading-8 font-semibold text-foreground tabular-nums">{value}</span>
+      <span className="@container mt-1 block min-w-0">
+        <span data-skeleton="text" className="block text-2xl leading-8 font-semibold whitespace-nowrap text-foreground tabular-nums" style={fitFigure(value)}>
+          {value}
+        </span>
+      </span>
       {hint ? <span data-skeleton="text" className="line-clamp-2 block text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
   );

@@ -48,7 +48,7 @@ if [ "${E2E_SKIP_BUILD:-}" != 1 ] || [ ! -d "$ROOT/apps/web/.next-e2e" ]; then
   (cd "$ROOT/apps/web" && node_modules/.bin/next build >/dev/null)
 fi
 echo "› web on :$WEB_PORT"
-(cd "$ROOT/apps/web" && exec node_modules/.bin/next start -p "$WEB_PORT" >"$LOGS/e2e-web.log" 2>&1) &
+(cd "$ROOT/apps/web" && KBS_DEV_GALLERY=1 exec node_modules/.bin/next start -p "$WEB_PORT" >"$LOGS/e2e-web.log" 2>&1) &
 pids+=($!)
 
 for _ in $(seq 1 90); do

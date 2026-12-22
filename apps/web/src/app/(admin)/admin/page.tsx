@@ -399,11 +399,16 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
             </SectionCard>
 
             <SectionCard title="All time" description="Latest bank-reported state per application">
+              {/* the amount has a row of its own: half of this narrow card is too small for lakhs */}
               <div className="grid grid-cols-2 gap-2">
-                <MiniStat label="Applications reported" value={cumulative.mis.total} hint="Latest bank-reported state per application" href="/admin/mis" tone="sky" />
+                <div className="col-span-2">
+                  <MiniStat label="Applications reported" value={cumulative.mis.total} hint="Latest bank-reported state per application" href="/admin/mis" tone="sky" />
+                </div>
                 <MiniStat label="Approved" value={cumulative.mis.approved} hint={`${cumulative.mis.declined} declined · ${cumulative.mis.inProcess} in process`} tone="emerald" />
                 <MiniStat label="Cards active" value={cumulative.mis.cardsActive} hint={`${cumulative.mis.cardsInactive} inactive · ${cumulative.mis.activationBlank} not reported`} tone="teal" />
-                <MiniStat label="Payout earned" value={formatInr(cumulative.payouts.eligible.amountInr)} hint={`${formatInr(cumulative.payouts.paid.amountInr)} paid`} href="/admin/payouts/entitlements" tone="amber" />
+                <div className="col-span-2">
+                  <MiniStat label="Payout earned" value={formatInr(cumulative.payouts.eligible.amountInr)} hint={`${formatInr(cumulative.payouts.paid.amountInr)} paid`} href="/admin/payouts/entitlements" tone="amber" />
+                </div>
               </div>
             </SectionCard>
           </div>

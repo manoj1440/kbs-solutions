@@ -118,7 +118,7 @@ jobs:
       - name: Start API and web
         run: |
           (cd apps/api && nohup node dist/main.js > ../../api.log 2>&1 &)
-          (cd apps/web && nohup pnpm exec next start -p 3000 > ../../web.log 2>&1 &)
+          (cd apps/web && KBS_DEV_GALLERY=1 nohup pnpm exec next start -p 3000 > ../../web.log 2>&1 &)
           for i in $(seq 1 60); do curl -sf localhost:4000/api/v1/health && curl -sf -o /dev/null localhost:3000/login && break; sleep 2; done
       - run: pnpm --filter web test:e2e
         env: { E2E_BASE_URL: 'http://localhost:3000', E2E_DB_URL: postgresql://kbs:kbs@localhost:5432/kbs_e2e }
