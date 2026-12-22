@@ -20,6 +20,8 @@ Every web page (1440 and 390 px) and every app screen was photographed for each 
 ## Rules
 **Figures.** Related figures share one card divided by hairlines: `StatStrip` and `TileGroup` on web, `FigureGrid` in the app. Label, number and note line up across the card. A dot appears only for good, attention or problem. On the operations dashboard the source and date basis are said once per group when all its figures share them, otherwise under each figure; they are never dropped.
 
+**Large numbers.** Web: `Figure` shrinks a long amount to its box. App: `numberOfLines={1}` with `adjustsFontSizeToFit`. An amount is never cut.
+
 **Tables.** White header, one line under it. A pinned column shows an edge only while there is something to scroll to (browsers without scroll-state queries show none). Sort arrows appear on hover, on keyboard focus and on the sorted column; touch screens always show them. Panels are as tall as their rows and scroll inside when the list is long.
 
 **Phone rows.** The first cell is the heading, the details follow two per line, actions come last. A column with a long value sets `meta: { wide: true }`.

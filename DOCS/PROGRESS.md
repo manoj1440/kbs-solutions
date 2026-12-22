@@ -4,6 +4,12 @@
 
 ## Current state (as of 2026-12-22, session 37)
 
+- **Session 37, whole-app check (F-828, owner request): both faults looked for on every page, then fixed.**
+  - **How:** Admin, Manager and Accounts pages opened at six widths on a copy of the UAT data with every amount raised to ₹12,34,56,789.50, every dialog opened, text and fields measured. 49 findings before, no real one left after; one last 4 px dropdown fix came after that run.
+  - **Web:** `Figure` (`kit.tsx`) sizes every large number to its box; use it for new ones. Bars stay inside their card; dialogs lost an empty 12 px strip; lead, training and Telecaller pages use columns from `lg`, because the sidebar takes 256 px of a tablet.
+  - **App:** seven large figures (earnings, payout requests, team) now shrink to fit. Checked by types, lint and unit tests only, not seen on a device.
+  - **Tests:** web e2e 122 passed, 2 skipped; web and mobile unit tests, types and lint pass.
+
 - **Session 37, second fix (F-828, owner request): amounts stay inside their card on the Admin home.**
   - **Cause:** `MiniStat` (`kit.tsx`) printed every value at 24 px, whatever the card's width. A long value now gets smaller until it fits, and is never cut. In "All time" the payout amount has its own row, so it stays large.
   - **Tests:** new web e2e `figures-fit` failed before the fix. It measures the component gallery, so the e2e web server now runs with `KBS_DEV_GALLERY=1` (CI and `e2e-isolated.sh`). Web e2e 120 passed, 2 skipped; web unit tests, types and lint pass.
