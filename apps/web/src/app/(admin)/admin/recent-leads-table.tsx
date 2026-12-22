@@ -70,7 +70,7 @@ export function RecentLeadsTable({ rows }: { rows: LeadStatusRow[] }) {
       data={rows}
       getRowId={(r) => r.id}
       containerClassName="rounded-none! border-0!"
-      empty={<EmptyState icon={Inbox} className="m-3" title="No leads created in this period." description="Widen the date range or check All time." />}
+      empty={<EmptyState icon={Inbox} className="m-3" title="No leads created in this period." description="Choose a longer period above." />}
     />
   );
 }

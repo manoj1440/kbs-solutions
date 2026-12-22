@@ -21,15 +21,14 @@ const IST = 5.5 * 3_600_000;
 const istDay = (t: number) => new Date(t + IST).toISOString().slice(0, 10);
 const addDays = (day: string, n: number) => istDay(Date.parse(`${day}T00:00:00+05:30`) + n * DAY);
 
-/** Selected window. Explicit from/to wins over the picker; default is today (IST). */
+/** Selected window. Explicit from/to wins over the picker; default is the last 30 days, so the home never opens on an empty morning. */
 export function resolvePeriod(sp: { period?: string; from?: string; to?: string }, now = Date.now()): Period {
   const today = istDay(now);
   if (sp.from || sp.to) {
     return { key: 'custom', label: 'Custom', current: { ...(sp.from ? { from: sp.from } : {}), ...(sp.to ? { to: sp.to } : {}) } };
   }
   const found = PERIODS.find((p) => p.key === sp.period);
-  const key = found ? found.key : 'today';
-  const label = found?.label ?? 'Today';
+  const { key, label } = found ?? PERIODS[2];
   if (key === 'today') return { key, label, current: { from: today, to: today } };
   if (key === 'week') {
     // Monday of the current IST week → today

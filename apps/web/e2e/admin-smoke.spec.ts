@@ -64,10 +64,15 @@ test.describe('Admin workspace smoke', () => {
     await expect(page.getByText('Recent leads')).toBeVisible();
     await expect(page.getByText('Calling performance')).toBeVisible();
     await expect(page.getByText('Records held')).toHaveCount(0);
-    await page.locator('summary[aria-label="Period"]').click();
-    await page.getByRole('menuitem', { name: 'Last 30 days' }).click();
-    await expect(page).toHaveURL(/\/admin\?period=30d$/);
-    await expect(page.locator('summary[aria-label="Period"]')).toContainText('Last 30 days');
+    // opens on the last 30 days; another period is one click
+    const periods = page.getByRole('navigation', { name: 'Period' });
+    await expect(periods.getByRole('link', { name: 'Last 30 days' })).toHaveAttribute('aria-current', 'page');
+    await periods.getByRole('link', { name: 'This week' }).click();
+    await expect(page).toHaveURL(/\/admin\?period=week$/);
+    await expect(periods.getByRole('link', { name: 'This week' })).toHaveAttribute('aria-current', 'page');
+    // every business figure appears once
+    const figures = page.getByRole('region', { name: 'Leads and calls' });
+    for (const label of ['Leads created', 'Bank approved', 'Cards activated', 'Calls connected']) await expect(figures.getByText(label, { exact: true })).toHaveCount(1);
   });
 
   test('F-807/F-817: the left sidebar lists every page once; labels and sections by default, icons only when collapsed', async () => {

@@ -17,6 +17,7 @@ const inr = new Intl.NumberFormat('en-IN', {
   currency: 'INR',
   maximumFractionDigits: 0,
 });
+const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
 export function formatValue(v: number, format: NumberFormat = 'number') {
   return format === 'inr' ? inr.format(v) : nf.format(v);
 }
@@ -187,35 +188,35 @@ export function StackedBars({
         <div className="flex h-44 flex-col justify-between text-2xs text-muted-foreground tabular-nums">
           {ticks.map((t) => (
             <span key={t} className="leading-none">
-              {nf.format(t)}
+              {t < 10_000 ? nf.format(t) : compact.format(t)}
             </span>
           ))}
         </div>
         <div className="relative h-44">
           <div className="absolute inset-0 flex flex-col justify-between">
             {ticks.map((t) => (
-              <span key={t} className="border-t border-dashed border-border" />
+              <span key={t} className="border-t border-border-subtle" />
             ))}
           </div>
-          <div className="relative flex h-full items-end gap-[6%] px-[2%]">
+          <div className="relative flex h-full items-end">
             {labels.map((l, i) => {
               const b = base[i] ?? 0;
               const r = rest[i] ?? 0;
               return (
                 <div
                   key={`${l}-${i}`}
-                  className="flex h-full min-w-0 flex-1 flex-col justify-end"
+                  className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5 [&>*]:w-[62%] [&>*]:max-w-5"
                   title={`${l}: ${baseLabel} ${nf.format(b)} · ${restLabel} ${nf.format(r)}`}
                 >
                   {r > 0 ? (
                     <div
-                      className="brand-hatch rounded-t-md"
+                      className="brand-hatch rounded-t-[3px]"
                       style={{ height: `${(r / top) * 100}%` }}
                     />
                   ) : null}
                   {b > 0 ? (
                     <div
-                      className={cn('bg-foreground', r > 0 ? 'rounded-b-md' : 'rounded-md')}
+                      className={cn('bg-foreground', r > 0 ? '' : 'rounded-t-[3px]')}
                       style={{ height: `${(b / top) * 100}%` }}
                     />
                   ) : null}
@@ -230,7 +231,7 @@ export function StackedBars({
       </div>
       <div className="grid grid-cols-[2rem_minmax(0,1fr)] gap-2" aria-hidden="true">
         <span />
-        <div className="flex gap-[6%] px-[2%]">
+        <div className="flex">
           {labels.map((l, i) => (
             <span
               key={`${l}-${i}`}

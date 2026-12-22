@@ -1,26 +1,12 @@
 import { type AdminTodayResponse, type AdminTrendResponse, type CallingRecordsSummary, formatInr, type LeadStatusRow } from '@kbs/shared';
-import {
-  ArrowRight,
-  BadgeCheck,
-  CalendarClock,
-  CalendarRange,
-  ChevronDown,
-  ClipboardCheck,
-  CreditCard,
-  FilePlus2,
-  ListChecks,
-  PhoneCall,
-  Search,
-  TriangleAlert,
-  Wallet,
-} from 'lucide-react';
+import { CalendarClock, CalendarRange, ChevronRight, ClipboardCheck, type LucideIcon, PhoneOutgoing, Search, TriangleAlert, Wallet } from 'lucide-react';
 import Form from 'next/form';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
-import { DeltaBadge, MiniBars, StackedBars } from '@/components/ui/charts';
-import { Callout, Figure, MiniStat, RailCard, SectionCard, selectClass } from '@/components/ui/kit';
+import { DeltaBadge, formatValue as n, StackedBars } from '@/components/ui/charts';
+import { Callout, Figure, PillNav, selectClass } from '@/components/ui/kit';
 import { istNow, PERIODS, resolvePeriod } from '@/lib/admin-overview';
 import { ApiError, apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -46,7 +32,7 @@ interface Home {
     activated: number;
     declined: number;
     inProcess: number;
-    payouts: { eligible: Metric; paid: Metric };
+    payouts: { eligible: Metric; requested: Metric; approvedUnpaid: Metric; onHold: Metric; paid: Metric };
   };
   calling: {
     calls: { attempts: Metric; failedBeforeProvider: Metric; connected: Metric; notAnswered: Metric; failed: Metric; uniqueCustomersContacted: Metric };
@@ -67,16 +53,104 @@ const INTERESTED_OUTCOMES = ['CONNECTED_INTERESTED', 'CONNECTED_LINK_OR_PDF_SHAR
 const interested = (outcomes: Record<string, Metric | undefined>) => INTERESTED_OUTCOMES.reduce((n, k) => n + (outcomes[k]?.value ?? 0), 0);
 
 const DAY = 86_400_000;
-const IST = 5.5 * 3_600_000;
 const day = (d: string) => new Date(`${d}T00:00:00+05:30`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const shift = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-const pct = (v: number, of: number) => (of ? `${Math.round((v / of) * 100)}%` : undefined);
-const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+const pct = (v: number, of: number) => `${of ? Math.round((v / of) * 100) : 0}%`;
+
+const PANEL = 'min-w-0 rounded-md border border-border bg-card';
+
+function Panel({ title, note, action, className, children }: { title: string; note?: string; action?: { href: string; label: string }; className?: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className={cn(PANEL, 'flex flex-col p-5', className)}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        {action ? (
+          <Link href={action.href} prefetch={false} className="shrink-0 text-xs font-medium text-brand-strong hover:underline">
+            {action.label}
+          </Link>
+        ) : null}
+      </div>
+      {note ? <p data-skeleton="text" className="mt-0.5 text-xs text-muted-foreground">{note}</p> : null}
+      {children}
+    </section>
+  );
+}
+
+/** Label on the left, figure on the right. The calling and all-time lists share it, so their rows line up. */
+function Rows({ items }: { items: { label: string; value: string; note?: string; href?: string }[] }) {
+  return (
+    <dl className="mt-3 divide-y divide-border-subtle border-t border-border-subtle">
+      {items.map((r) => (
+        <div key={r.label} className="flex items-baseline justify-between gap-3 py-2.5 last:pb-0">
+          <dt className="min-w-0 text-ui text-fg-2">
+            {r.href ? (
+              <Link href={r.href} prefetch={false} className="hover:text-foreground hover:underline">
+                {r.label}
+              </Link>
+            ) : (
+              r.label
+            )}
+          </dt>
+          <dd data-skeleton="text" className="shrink-0 text-sm font-semibold text-foreground tabular-nums">
+            {r.note ? <span className="mr-2 text-xs font-normal text-muted-foreground">{r.note}</span> : null}
+            {r.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+interface Queue {
+  title: string;
+  icon: LucideIcon;
+  count: number;
+  detail: string;
+  href?: string;
+  items?: { key: string; href: string; title: string; meta: string }[];
+}
+
+function QueueRow({ icon: Icon, title, count, detail, href, items }: Queue) {
+  const cls = 'flex items-center gap-3 py-2.5 text-left hover:[&_.queue-title]:underline';
+  const body = (
+    <>
+      <span className={cn('grid size-8 shrink-0 place-items-center rounded-sm', count ? 'bg-brand-soft text-brand-strong' : 'bg-surface-muted text-fg-3')}>
+        <Icon className="size-4" strokeWidth={1.75} aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="queue-title block text-ui font-medium text-foreground">{title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{detail}</span>
+      </span>
+      <span className={cn('text-sm tabular-nums', count ? 'font-semibold text-foreground' : 'text-muted-foreground')}>{n(count)}</span>
+      <ChevronRight className="size-4 shrink-0 text-fg-3 transition-transform group-open/queue:rotate-90" aria-hidden="true" />
+    </>
+  );
+  // follow-ups have no list page of their own, so the row opens to show them
+  return items?.length ? (
+    <details className="group/queue">
+      <summary className={cn(cls, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>{body}</summary>
+      <ul className="pb-2 pl-11">
+        {items.map((it) => (
+          <li key={it.key}>
+            <Link href={it.href} prefetch={false} className="block rounded-sm py-1.5 hover:underline">
+              <span className="block truncate text-ui text-foreground">{it.title}</span>
+              <span className="block truncate text-xs text-muted-foreground">{it.meta}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  ) : (
+    <Link href={href ?? '/admin/calling-list'} prefetch={false} className={cls}>
+      {body}
+    </Link>
+  );
+}
 
 /**
- * F-811 → F-814 Business overview (Admin home): greeting, period KPIs with change vs the previous period, trend,
- * calling funnel, all-time context, newest leads, and a Today rail of what waits on the Admin. Bank figures are
- * the bank status as the bank reported it (INV-01..03).
+ * Business overview (Admin home, F-829): the one thing to do now, the period's money, leads and calls, then what else
+ * waits, calling, the all-time position and the newest leads. Every figure appears once. Bank figures are the bank
+ * status as the bank reported it (INV-01..03).
  */
 export default async function AdminHome({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -114,141 +188,163 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
   const today = todayRes.status === 'fulfilled' ? todayRes.value.data : null;
 
   const { people, cumulative, business, calling, recentLeads, previous: prev } = home;
-  const pipeline = calling.pipeline;
-  const rangeLabel = home.range.from || home.range.to ? `${home.range.from ? day(home.range.from) : '…'} – ${home.range.to ? day(home.range.to) : 'today'}` : 'All time';
-  const calls = calling.calls;
-  const team = [
-    { n: people.TELECALLER.total, label: people.TELECALLER.total === 1 ? 'telecaller' : 'telecallers', role: 'TELECALLER' },
-    { n: people.MANAGER.total, label: people.MANAGER.total === 1 ? 'manager' : 'managers', role: 'MANAGER' },
-    { n: people.ADVISOR.total, label: people.ADVISOR.total === 1 ? 'advisor' : 'advisors', role: 'ADVISOR' },
-    { n: people.ACCOUNTS.total, label: people.ACCOUNTS.total === 1 ? 'accounts user' : 'accounts users', role: 'ACCOUNTS' },
+  const { calls, pipeline } = calling;
+  const { payouts } = business;
+  const rangeLabel = home.range.from || home.range.to ? (home.range.from === home.range.to ? day(home.range.to!) : `${home.range.from ? day(home.range.from) : 'Start'} to ${home.range.to ? day(home.range.to) : 'today'}`) : 'All time';
+  const notCalled = pipeline.byStatus.UNTOUCHED ?? 0;
+  const worked = Math.max(0, pipeline.total - notCalled - (pipeline.byStatus.UNASSIGNED ?? 0));
+  const leads = business.leads.created.value;
+  const plural = (count: number, one: string, many: string) => `${n(count)} ${count === 1 ? one : many}`;
+
+  const earned = payouts.eligible.amountInr ?? 0;
+  const paid = payouts.paid.amountInr ?? 0;
+  const inProgress = (payouts.requested.amountInr ?? 0) + (payouts.approvedUnpaid.amountInr ?? 0);
+  const onHold = payouts.onHold.amountInr ?? 0;
+  // in paise, and the remainder covers money still in its holding period, so the parts always add up to the total
+  const unclaimed = Math.max(0, [earned, -paid, -inProgress, -onHold].reduce((t, v) => t + Math.round(v * 100), 0)) / 100;
+  const parts = [
+    { label: 'Paid', amount: paid, bar: 'bg-success' },
+    { label: 'Requested or approved', amount: inProgress, bar: 'bg-brand' },
+    { label: 'Not requested yet', amount: unclaimed, bar: 'bg-border-strong' },
+    ...(onHold ? [{ label: 'On hold', amount: onHold, bar: 'bg-amber-500' }] : []),
   ];
 
-  const worked = Math.max(0, pipeline.total - (pipeline.byStatus.UNTOUCHED ?? 0) - (pipeline.byStatus.UNASSIGNED ?? 0));
-  const earned = business.payouts.eligible.amountInr ?? 0;
-  const prevLabel = prev ? 'vs the period before' : rangeLabel;
   const kpis = [
-    { label: 'Leads created', value: business.leads.created.value, prev: prev?.leads, hint: `${business.leads.misMatched.value} with a bank status · ${business.leads.awaitingMis.value} awaiting`, icon: FilePlus2, href: '/admin/leads' },
-    { label: 'Bank approved', value: business.approved, prev: prev?.approved, hint: `${business.declined} declined · ${business.inProcess} in process`, icon: BadgeCheck },
-    { label: 'Cards activated', value: business.activated, prev: prev?.activated, hint: 'Reported active by the bank', icon: CreditCard },
-    { label: 'Calls connected', value: calls.connected.value, prev: prev?.connected, hint: `${calls.attempts.value} attempts`, icon: PhoneCall, href: '/admin/calling-list/performance' },
+    { label: 'Leads created', value: leads, prev: prev?.leads, hint: `${n(business.leads.awaitingMis.value)} awaiting the bank`, href: '/admin/leads' },
+    { label: 'Bank approved', value: business.approved, prev: prev?.approved, hint: `${pct(business.approved, leads)} of leads` },
+    { label: 'Cards activated', value: business.activated, prev: prev?.activated, hint: `${pct(business.activated, leads)} of leads` },
+    { label: 'Calls connected', value: calls.connected.value, prev: prev?.connected, hint: `${pct(calls.connected.value, calls.attempts.value)} of attempts`, href: '/admin/calling-list/performance' },
   ];
+
+  const uncalled: Queue = { title: 'People not called yet', icon: PhoneOutgoing, count: notCalled, detail: `${n(worked)} of ${n(pipeline.total)} worked`, href: '/admin/calling-list?status=UNTOUCHED' };
+  const queues: Queue[] = today
+    ? [
+        {
+          title: 'Payout approvals',
+          icon: Wallet,
+          count: today.payoutApprovals.count,
+          detail: today.payoutApprovals.items[0] ? `${today.payoutApprovals.items[0].advisorName ?? today.payoutApprovals.items[0].publicRef}, ${formatInr(today.payoutApprovals.items[0].amountInr)}` : 'None waiting for you',
+          href: '/admin/payouts/requests?awaitingMe=true',
+        },
+        {
+          title: 'Advisor approvals',
+          icon: ClipboardCheck,
+          count: today.onboarding.count,
+          detail: today.onboarding.items[0] ? (today.onboarding.items[0].fullName ?? today.onboarding.items[0].publicRef) : 'None waiting for review',
+          href: '/admin/onboarding',
+        },
+        {
+          title: 'Follow-ups due',
+          icon: CalendarClock,
+          count: today.followUps.count,
+          detail: today.followUps.overdue ? `${n(today.followUps.overdue)} overdue` : today.followUps.count ? 'Due today' : 'Nothing due today',
+          items: today.followUps.items.map((t) => ({ key: t.id, href: t.leadId ? `/admin/leads/${t.leadId}` : '/admin/calling-list', title: t.text, meta: `${t.ownerName ? `${t.ownerName}, ` : ''}due ${day(new Date(t.dueAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))}` })),
+        },
+        uncalled,
+      ]
+    : [uncalled];
+
+  // the page's one message and one primary button: whatever waits on the Admin, in this order
+  const next = today?.payoutApprovals.count
+    ? { title: `${plural(today.payoutApprovals.count, 'payout request needs', 'payout requests need')} your approval`, text: 'Sellers are paid once you approve and Accounts records the transfer.', href: '/admin/payouts/requests?awaitingMe=true', label: 'Review payouts' }
+    : today?.onboarding.count
+      ? { title: `${plural(today.onboarding.count, 'advisor is', 'advisors are')} waiting for approval`, text: 'They can start adding leads once you approve them.', href: '/admin/onboarding', label: 'Review advisors' }
+      : notCalled
+        ? { title: `${plural(notCalled, 'person has', 'people have')} not been called yet`, text: `${n(worked)} of ${n(pipeline.total)} calling records worked. ${plural(pipeline.followUpsDue, 'follow-up', 'follow-ups')} due.`, href: '/admin/calling-list?status=UNTOUCHED', label: 'View calling records' }
+        : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="relative z-20 flex flex-wrap items-end gap-x-4 gap-y-3 pt-1">
+    <div className="flex flex-col gap-4">
+      <header className="relative z-20 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-1">
         <div className="min-w-0">
-          <h1 className="text-[28px] leading-9 font-medium text-balance text-foreground sm:text-[32px] sm:leading-10">Business overview</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{clock.dateLabel} · leads, bank results, calling and payouts</p>
+          <h1 className="text-2xl font-semibold text-foreground">Business overview</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{clock.dateLabel}</p>
         </div>
-        <details data-popover className="group/period relative ml-auto">
-          <summary
-            aria-label="Period"
-            className="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-md border border-border bg-card px-3 text-ui font-medium text-foreground hover:bg-surface-muted [&::-webkit-details-marker]:hidden"
-          >
-            <CalendarRange className="size-4 text-fg-3" aria-hidden="true" />
-            {period.label} <span className="text-xs text-muted-foreground">{rangeLabel}</span>
-            <ChevronDown className="size-3.5 transition-transform group-open/period:rotate-180" aria-hidden="true" />
-          </summary>
-          <div role="menu" className="absolute right-0 z-20 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-2xl bg-card p-2 shadow-pop">
-            {PERIODS.map((p) => (
-              <Link
-                key={p.key}
-                role="menuitem"
-                href={`/admin?period=${p.key}`}
-                prefetch={false}
-                aria-current={period.key === p.key ? 'page' : undefined}
-                className="block rounded-xl px-3 py-2 text-sm text-fg-2 hover:bg-surface-muted aria-[current=page]:bg-surface-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-              >
-                {p.label}
-              </Link>
-            ))}
-            <div className="mt-1 border-t border-border-subtle pt-2">
-              <p className="px-3 pb-1 text-xs font-medium text-muted-foreground">Custom range</p>
-              <Form action="/admin" className="grid gap-2 px-3 pb-1">
-                <input type="date" name="from" aria-label="From" defaultValue={sp.from ?? period.current.from ?? ''} className={cn(selectClass, 'h-9 px-3 text-xs')} />
-                <input type="date" name="to" aria-label="To" defaultValue={sp.to ?? period.current.to ?? ''} className={cn(selectClass, 'h-9 px-3 text-xs')} />
-                <Button variant="outline" type="submit" size="sm">
-                  Apply
-                </Button>
-              </Form>
-            </div>
-          </div>
-        </details>
+        <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">
+          <PillNav label="Period" active={`/admin?period=${period.key}`} items={PERIODS.map((p) => ({ href: `/admin?period=${p.key}`, label: p.label }))} />
+          <details data-popover className="group/period relative">
+            <summary
+              className={cn(
+                'inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-md border border-border bg-card px-3 text-ui font-medium text-fg-2 hover:text-foreground [&::-webkit-details-marker]:hidden',
+                period.key === 'custom' && 'text-foreground border-border-strong',
+              )}
+            >
+              <CalendarRange className="size-4 text-fg-3" aria-hidden="true" />
+              {period.key === 'custom' ? rangeLabel : 'Choose dates'}
+            </summary>
+            <Form action="/admin" className="absolute left-0 z-20 mt-2 grid w-64 gap-3 rounded-2xl bg-card p-4 shadow-pop sm:right-0 sm:left-auto">
+              <label className="grid gap-1 text-xs font-medium text-fg-2">
+                From
+                <input type="date" name="from" defaultValue={sp.from ?? period.current.from ?? ''} className={selectClass} />
+              </label>
+              <label className="grid gap-1 text-xs font-medium text-fg-2">
+                To
+                <input type="date" name="to" defaultValue={sp.to ?? period.current.to ?? ''} className={selectClass} />
+              </label>
+              <Button type="submit">Show these dates</Button>
+            </Form>
+          </details>
+        </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,1.15fr)]">
-        {/* the reference "Total balance" card: the payout earned in the period, its change, two actions, the team as "wallets" */}
-        <section aria-label="Payout earned" className="hero-ink flex min-w-0 flex-col gap-4 rounded-2xl p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-ui font-medium text-fg-2">Payout earned</h2>
-            <span data-skeleton="text" className="glass-tile rounded-md px-3 py-1 text-2xs font-medium text-fg-2">{rangeLabel}</span>
+      {next ? (
+        <aside aria-label="Next step" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md border border-brand/20 bg-brand-soft/50 px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">{next.title}</p>
+            <p className="mt-0.5 text-ui text-fg-2">{next.text}</p>
           </div>
-          <div>
-            <Figure value={formatInr(earned)} max={2.5} className="leading-[48px] text-foreground" />
-            <p data-skeleton="text" className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {prev ? <DeltaBadge current={earned} previous={prev.payoutEarnedInr} suffix="" /> : null}
-              <span>
-                {business.payouts.eligible.value} payouts · {formatInr(business.payouts.paid.amountInr ?? 0)} paid {prev ? `· ${prevLabel}` : ''}
-              </span>
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2 [&>*]:grow">
-            <Button asChild>
-              <Link href="/admin/payouts/requests" prefetch={false}>
-                <Wallet />
-                Payout requests
-              </Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link href="/admin/payouts/entitlements" prefetch={false}>
-                <ListChecks />
-                Entitlements
-              </Link>
-            </Button>
-          </div>
-          <div className="glass-tile mt-auto rounded-2xl p-3">
-            <p className="px-1 pb-2.5 text-xs text-muted-foreground">
-              <span className="font-semibold text-foreground">Team</span> · {team.reduce((n, t) => n + t.n, 0)} people
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {team.slice(0, 3).map((t) => {
-                const active = people[t.role as keyof typeof people].active;
-                return (
-                  <Link key={t.role} href={`/admin/users?role=${t.role}`} prefetch={false} className="min-w-0 rounded-xl bg-card p-2.5 transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-ring">
-                    <span className="block truncate text-2xs font-medium text-fg-2 capitalize">{t.label}</span>
-                    <span className="mt-1 block">
-                      <Figure value={t.n} max={1.125} className="leading-6 text-foreground" />
-                    </span>
-                    <span className={cn('mt-1 block truncate text-2xs font-medium', active ? 'text-success' : 'text-muted-foreground')}>{active ? `${active} active` : 'None active'}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        </section>
+          <Button asChild>
+            <Link href={next.href} prefetch={false}>
+              {next.label}
+            </Link>
+          </Button>
+        </aside>
+      ) : null}
 
-        <section aria-label="Business" className="grid min-w-0 grid-cols-2 gap-px overflow-hidden rounded-2xl bg-border-subtle">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Payout earned" action={{ href: '/admin/payouts/requests', label: 'Payout requests' }}>
+          <div className="mt-2">
+            <Figure value={formatInr(earned)} max={2} className="leading-10 text-foreground" />
+          </div>
+          <p data-skeleton="text" className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <span>{plural(payouts.eligible.value, 'payout', 'payouts')}</span>
+            {prev?.payoutEarnedInr && prev.payoutEarnedInr !== earned ? <DeltaBadge current={earned} previous={prev.payoutEarnedInr} suffix="" /> : null}
+          </p>
+          <div data-skeleton="block" className="mt-auto pt-5">
+            <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-surface-muted" aria-hidden="true">
+              {parts.map((x) => (x.amount > 0 ? <span key={x.label} className={x.bar} style={{ flexGrow: x.amount, minWidth: 4 }} /> : null))}
+            </div>
+            <dl className="mt-3 grid gap-1.5 text-ui">
+              {parts.map((x) => (
+                <div key={x.label} className="flex items-baseline justify-between gap-3">
+                  <dt className="flex min-w-0 items-center gap-2 text-fg-2">
+                    <span className={cn('size-2 shrink-0 rounded-full', x.bar)} aria-hidden="true" />
+                    {x.label}
+                  </dt>
+                  <dd className="shrink-0 font-medium text-foreground tabular-nums">{formatInr(x.amount)}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </Panel>
+
+        <section aria-label="Leads and calls" className={cn(PANEL, 'grid grid-cols-2 gap-px overflow-hidden bg-border')}>
           {kpis.map((k) => {
             const body = (
               <>
-                <span className="flex items-start justify-between gap-2">
-                  <span className="text-ui font-medium text-fg-2">{k.label}</span>
+                <span className="block text-ui font-medium text-fg-2">{k.label}</span>
+                <span className="mt-1.5 block">
+                  <Figure value={n(k.value)} max={1.75} className="leading-9 text-foreground" />
                 </span>
-                <span className="mt-3 block">
-                  <Figure value={k.value.toLocaleString('en-IN')} max={1.75} className="leading-9" />
-                </span>
-                <span data-skeleton="text" className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
-                  {k.prev != null ? <DeltaBadge current={k.value} previous={k.prev} suffix="" /> : null}
-                  <span className="text-muted-foreground">
-                    {k.hint}
-                  </span>
+                <span data-skeleton="text" className="mt-0.5 flex flex-col items-start text-xs text-muted-foreground">
+                  <span>{k.hint}</span>
+                  {k.prev && k.prev !== k.value ? <DeltaBadge current={k.value} previous={k.prev} suffix="" /> : null}
                 </span>
               </>
             );
-            const cls = cn('min-w-0 bg-card p-4 text-foreground', k.href && 'transition-colors hover:bg-surface-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring');
+            const cls = 'min-w-0 bg-card p-5';
             return k.href ? (
-              <Link key={k.label} href={k.href} prefetch={false} className={cls}>
+              <Link key={k.label} href={k.href} prefetch={false} className={cn(cls, 'transition-colors hover:bg-surface-muted focus-visible:-outline-offset-2!')}>
                 {body}
               </Link>
             ) : (
@@ -259,165 +355,95 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           })}
         </section>
 
-        <section aria-label="Trend" className="glass min-w-0 rounded-2xl p-5 lg:col-span-2 xl:col-span-1">
-          <h2 className="text-base font-medium text-foreground">Leads & approvals</h2>
-          <p data-skeleton="text" className="mt-0.5 text-xs text-muted-foreground">{trendIsPeriod ? rangeLabel : `Last 14 days (${day(from)} – ${day(to)})`} · by lead created date</p>
-          <div data-skeleton="block" className="glass-tile mt-4 rounded-xl p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-foreground">Leads by bank result</p>
-              <p className="flex items-center gap-3 text-2xs text-fg-2">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="size-2 rounded-full bg-brand" aria-hidden="true" />
-                  Other leads
-                </span>
+        <Panel title="Leads and approvals" note={`${trendIsPeriod ? '' : 'Last 14 days, '}${day(from)} to ${day(to)}, by lead created date`} className="lg:max-xl:col-span-2">
+          {trend ? (
+            <div data-skeleton="block" className="mt-auto pt-4">
+              <p className="mb-3 flex items-center gap-4 text-xs text-fg-2">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="size-2 rounded-full bg-foreground" aria-hidden="true" />
                   Bank approved
                 </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-2 rounded-full bg-brand" aria-hidden="true" />
+                  Other leads
+                </span>
               </p>
-            </div>
-            {trend ? (
               <StackedBars
-                title="Leads created per period, split into bank approved and other leads"
-                labels={trend.points.map((p) => (trend.bucket === 'week' ? `w/c ${day(p.start)}` : day(p.start)))}
+                title="Leads created, split into bank approved and other leads"
+                labels={trend.points.map((p) => day(p.start))}
                 base={trend.points.map((p) => p.approved)}
                 rest={trend.points.map((p) => Math.max(0, p.leads - p.approved))}
                 baseLabel="Bank approved"
                 restLabel="Other leads"
               />
-            ) : (
-              <Callout tone="warning" icon={TriangleAlert} title="Trend could not be loaded.">
-                Refresh to retry. The figures beside it are unaffected.
-              </Callout>
-            )}
-          </div>
-        </section>
+            </div>
+          ) : (
+            <Callout className="mt-4" tone="warning" icon={TriangleAlert} title="Trend could not be loaded.">
+              Refresh to retry. The other figures are unaffected.
+            </Callout>
+          )}
+        </Panel>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2.2fr)]">
-        <aside aria-label="Today" className="flex min-w-0 flex-col gap-4">
-          <section aria-label="Calling progress" className="glass rounded-2xl p-5">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-base font-semibold text-foreground">Calling progress</h2>
-              <Link href="/admin/calling-list" prefetch={false} className="text-xs font-semibold text-foreground hover:underline">
-                Records
-              </Link>
-            </div>
-            <div className="glass-tile mt-4 h-2.5 overflow-hidden rounded-full" role="meter" aria-label="Calling records worked" aria-valuemin={0} aria-valuemax={pipeline.total} aria-valuenow={worked}>
-              <div className="brand-hatch h-full rounded-full" style={{ width: `${pipeline.total ? Math.round((worked / pipeline.total) * 100) : 0}%` }} />
-            </div>
-            <p className="mt-2.5 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                <b className="font-semibold text-foreground tabular-nums">{worked}</b> worked of {pipeline.total}
-              </span>
-              <span>
-                {pipeline.byStatus.UNTOUCHED ?? 0} not called · {pipeline.followUpsDue} follow-ups due
-              </span>
-            </p>
-          </section>
-          <h2 className="sr-only">Today</h2>
-          {today ? (
-            <>
-              <RailCard
-                title="Follow-ups due"
-                icon={CalendarClock}
-                count={today.followUps.count}
-                empty="Nothing due today."
-                items={today.followUps.items.map((t) => ({
-                  key: t.id,
-                  href: t.leadId ? `/admin/leads/${t.leadId}` : '/admin/calling-list',
-                  title: t.text,
-                  meta: `${t.kind === 'LEAD' ? 'Lead follow-up' : 'Callback'}${t.ownerName ? ` · ${t.ownerName}` : ''}`,
-                  aside: Date.parse(t.dueAt) < Date.parse(`${todayIst}T00:00:00+05:30`) ? 'Overdue' : time(t.dueAt),
-                }))}
-              />
-              <RailCard
-                title="Payouts awaiting you"
-                icon={Wallet}
-                count={today.payoutApprovals.count}
-                empty="No payout request is waiting for the Admin."
-                items={today.payoutApprovals.items.map((r) => ({ key: r.id, href: `/admin/payouts/requests/${r.id}`, title: r.advisorName ?? r.publicRef, meta: r.publicRef, aside: formatInr(r.amountInr) }))}
-                footer={today.payoutApprovals.count ? { href: '/admin/payouts/requests?awaitingMe=true', label: 'All awaiting my approval' } : undefined}
-              />
-              <RailCard
-                title="Advisors awaiting review"
-                icon={ClipboardCheck}
-                count={today.onboarding.count}
-                empty="No onboarding is waiting for review."
-                items={today.onboarding.items.map((a) => ({ key: a.userId, href: `/admin/onboarding/${a.userId}`, title: a.fullName ?? a.publicRef, meta: a.publicRef, aside: a.submittedAt ? day(new Date(Date.parse(a.submittedAt) + IST).toISOString().slice(0, 10)) : undefined }))}
-                footer={today.onboarding.count ? { href: '/admin/onboarding', label: 'Advisor approvals' } : undefined}
-              />
-            </>
-          ) : (
-            <Callout tone="warning" icon={TriangleAlert} title="Today's queues could not be loaded.">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <aside aria-label="Today" className={cn(PANEL, 'p-5 lg:max-xl:col-span-2')}>
+          <h2 className="text-sm font-semibold text-foreground">Waiting for action</h2>
+          {today ? null : (
+            <Callout className="mt-3" tone="warning" icon={TriangleAlert} title="Today's queues could not be loaded.">
               Refresh to retry.
             </Callout>
           )}
+          <div className="mt-3 -mb-2.5 divide-y divide-border-subtle border-t border-border-subtle">
+            {queues.map((q) => (
+              <QueueRow key={q.title} {...q} />
+            ))}
+          </div>
         </aside>
 
-        <div className="flex min-w-0 flex-col gap-5">
-          <SectionCard
-            title="Recent leads"
-            description="Newest in the period · bank values as the bank reported them"
-            flush
-            actions={
-              <>
-                <Form action="/admin/leads" className="relative">
-                  <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
-                  <input name="q" aria-label="Search leads" placeholder="Search leads" className={cn(selectClass, 'h-9 w-44 pl-9 sm:w-56')} />
-                </Form>
-                <Button asChild variant="outline" size="sm">
-                  <Link href="/admin/leads" prefetch={false}>
-                    All leads <ArrowRight />
-                  </Link>
-                </Button>
-              </>
-            }
-          >
-            <RecentLeadsTable rows={recentLeads} />
-          </SectionCard>
+        <Panel title="Calling performance" action={{ href: '/admin/calling-list/performance', label: 'By caller' }}>
+          <Rows
+            items={[
+              { label: 'Call attempts', value: n(calls.attempts.value) },
+              { label: 'Not answered', value: n(calls.notAnswered.value) },
+              { label: 'Customers contacted', value: n(calls.uniqueCustomersContacted.value) },
+              { label: 'Interested', value: n(interested(calling.outcomes)) },
+              { label: 'Links and PDFs shared', value: n(calling.shares.total.value) },
+              { label: 'Callbacks done', value: n(calling.callbacks.completed.value) },
+            ]}
+          />
+        </Panel>
 
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-            <SectionCard
-              title="Calling performance"
-              description={`${pipeline.total} records · ${pipeline.byStatus.UNTOUCHED} not yet called · ${pipeline.byStatus.UNASSIGNED} waiting for a caller · ${pipeline.followUpsDue} follow-ups due now`}
-              actions={
-                <Link href="/admin/calling-list/performance" className="inline-flex items-center gap-1 text-xs font-semibold text-foreground hover:underline">
-                  Caller performance <ArrowRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              }
-            >
-              <MiniBars
-                items={[
-                  { label: 'Call attempts', value: calls.attempts.value, tone: 'indigo', hint: prev ? <DeltaBadge current={calls.attempts.value} previous={prev.calls} suffix="" /> : `${calls.failedBeforeProvider.value} failed before dialling` },
-                  { label: 'Connected', value: calls.connected.value, tone: 'emerald', hint: pct(calls.connected.value, calls.attempts.value) },
-                  { label: 'Not answered', value: calls.notAnswered.value, tone: 'amber', hint: pct(calls.notAnswered.value, calls.attempts.value) },
-                  { label: 'Failed', value: calls.failed.value, tone: 'rose', hint: pct(calls.failed.value, calls.attempts.value) },
-                  { label: 'Customers contacted', value: calls.uniqueCustomersContacted.value, tone: 'sky' },
-                  { label: 'Interested', value: interested(calling.outcomes), tone: 'teal', hint: 'furthest KBS-known step' },
-                  { label: 'Links / PDFs shared', value: calling.shares.total.value, tone: 'violet', hint: `${calling.shares.delivered.value} delivered` },
-                  { label: 'Callbacks done', value: calling.callbacks.completed.value, tone: 'slate', hint: `${calling.callbacks.due.value} due` },
-                ]}
-              />
-              {prev ? <p data-skeleton="text" className="mt-3 text-xs text-muted-foreground">{calls.failedBeforeProvider.value} attempts failed before dialling.</p> : null}
-            </SectionCard>
+        <Panel title="All time">
+          <Rows
+            items={[
+              { label: 'Applications reported', value: n(cumulative.mis.total), href: '/admin/mis' },
+              { label: 'Applications approved', value: n(cumulative.mis.approved) },
+              { label: 'Cards active', value: n(cumulative.mis.cardsActive) },
+              { label: 'Total payout earned', value: formatInr(cumulative.payouts.eligible.amountInr), href: '/admin/payouts/entitlements' },
+              { label: 'Total payout paid', value: formatInr(cumulative.payouts.paid.amountInr) },
+              { label: 'Active team', value: n(Object.values(people).reduce((t, r) => t + r.active, 0)), href: '/admin/users' },
+            ]}
+          />
+        </Panel>
+      </div>
 
-            <SectionCard title="All time" description="Latest bank-reported state per application">
-              {/* the amount has a row of its own: half of this narrow card is too small for lakhs */}
-              <div className="grid grid-cols-2 gap-2">
-                <div className="col-span-2">
-                  <MiniStat label="Applications reported" value={cumulative.mis.total} hint="Latest bank-reported state per application" href="/admin/mis" tone="sky" />
-                </div>
-                <MiniStat label="Approved" value={cumulative.mis.approved} hint={`${cumulative.mis.declined} declined · ${cumulative.mis.inProcess} in process`} tone="emerald" />
-                <MiniStat label="Cards active" value={cumulative.mis.cardsActive} hint={`${cumulative.mis.cardsInactive} inactive · ${cumulative.mis.activationBlank} not reported`} tone="teal" />
-                <div className="col-span-2">
-                  <MiniStat label="Payout earned" value={formatInr(cumulative.payouts.eligible.amountInr)} hint={`${formatInr(cumulative.payouts.paid.amountInr)} paid`} href="/admin/payouts/entitlements" tone="amber" />
-                </div>
-              </div>
-            </SectionCard>
+      <section aria-label="Recent leads" className={cn(PANEL, 'overflow-hidden')}>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <h2 className="text-sm font-semibold text-foreground">Recent leads</h2>
+          <div className="flex items-center gap-2">
+            <Form action="/admin/leads" className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-3" aria-hidden="true" />
+              <input name="q" aria-label="Search leads" placeholder="Search leads" className={cn(selectClass, 'h-9 w-44 pl-9 sm:w-56')} />
+            </Form>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/leads" prefetch={false}>
+                All leads
+              </Link>
+            </Button>
           </div>
         </div>
-      </div>
+        <RecentLeadsTable rows={recentLeads.slice(0, 5)} />
+      </section>
     </div>
   );
 }

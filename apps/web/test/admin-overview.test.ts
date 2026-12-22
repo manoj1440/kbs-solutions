@@ -6,8 +6,8 @@ import { resolvePeriod } from '../src/lib/admin-overview';
 const NOW = Date.parse('2026-03-31T10:00:00+05:30');
 
 describe('Admin overview: business periods', () => {
-  it('defaults to today (IST)', () => {
-    expect(resolvePeriod({}, NOW)).toEqual({ key: 'today', label: 'Today', current: { from: '2026-03-31', to: '2026-03-31' } });
+  it('defaults to the last 30 days (IST)', () => {
+    expect(resolvePeriod({}, NOW)).toEqual({ key: '30d', label: 'Last 30 days', current: { from: '2026-03-02', to: '2026-03-31' } });
   });
 
   it('uses the IST calendar day, not UTC', () => {
@@ -32,6 +32,6 @@ describe('Admin overview: business periods', () => {
   it('explicit dates win over period; unknown keys fall back to today', () => {
     expect(resolvePeriod({ period: '30d', from: '2026-01-10' }, NOW)).toEqual({ key: 'custom', label: 'Custom', current: { from: '2026-01-10' } });
     expect(resolvePeriod({ from: '2026-01-10', to: '2026-01-19' }, NOW)).toEqual({ key: 'custom', label: 'Custom', current: { from: '2026-01-10', to: '2026-01-19' } });
-    expect(resolvePeriod({ period: 'bogus' }, NOW).key).toBe('today');
+    expect(resolvePeriod({ period: 'bogus' }, NOW).key).toBe('30d');
   });
 });
