@@ -460,7 +460,7 @@ export function StatusDot({ tone = 'slate', children }: { tone?: Tone; children:
 /** Label + control stack for filter bars and forms. */
 export function Field({ label, htmlFor, hint, children, className }: { label: React.ReactNode; htmlFor?: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn('grid min-w-0 gap-1.5', className)}>
+    <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
       <label htmlFor={htmlFor} className="text-xs font-medium text-fg-2">
         {label}
       </label>

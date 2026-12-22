@@ -162,7 +162,7 @@ function CardModal({
     <dialog
       ref={ref}
       aria-label={cardId ? 'Edit card' : 'Create card'}
-      className="fixed top-1/2 left-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden glass-strong rounded-2xl p-0 text-foreground backdrop:bg-black/45 open:flex open:flex-col"
+      className="fixed top-1/2 left-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden glass-strong rounded-2xl p-0 text-foreground [scrollbar-gutter:auto]! backdrop:bg-black/45 open:flex open:flex-col"
       onClose={onClose}
     >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
@@ -192,7 +192,8 @@ function CardModal({
             void save();
           }}
         >
-          <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto px-5 py-5">
+          {/* pr-2 + the 12px scrollbar = the header's and footer's px-5, so the right edges line up */}
+          <div className="grid min-h-0 flex-1 gap-5 overflow-y-auto py-5 pr-2 pl-5 [scrollbar-gutter:stable]">
             <section className="grid gap-3 sm:grid-cols-2">
               <Field label="Card name" htmlFor="cm-name">
                 <Input
@@ -201,6 +202,13 @@ function CardModal({
                   minLength={2}
                   value={f.name}
                   onChange={(e) => set('name', e.target.value)}
+                />
+              </Field>
+              <Field label="Product code (as in the bank MIS)" htmlFor="cm-pc" hint="Optional.">
+                <Input
+                  id="cm-pc"
+                  value={f.productCode}
+                  onChange={(e) => set('productCode', e.target.value)}
                 />
               </Field>
               <Field label="Joining fee (₹)" htmlFor="cm-jf">
@@ -219,14 +227,7 @@ function CardModal({
                   onChange={(e) => set('annualFee', e.target.value.replace(/[^\d.]/g, ''))}
                 />
               </Field>
-              <Field label="Product code (as in the bank MIS)" htmlFor="cm-pc" hint="Optional.">
-                <Input
-                  id="cm-pc"
-                  value={f.productCode}
-                  onChange={(e) => set('productCode', e.target.value)}
-                />
-              </Field>
-              <Field label="Categories">
+              <Field label="Categories" className="sm:col-span-2">
                 <div className="flex flex-wrap gap-1.5">
                   {categories.map((c) => {
                     const on = f.categoryKeys.includes(c.key);
@@ -321,7 +322,7 @@ function CardModal({
                     <textarea
                       id="cm-pins"
                       rows={4}
-                      className="w-full rounded-2xl border border-input bg-card px-4 py-2.5 font-mono text-sm"
+                      className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 font-mono text-sm"
                       value={f.pincodes}
                       onChange={(e) => set('pincodes', e.target.value)}
                     />
@@ -358,7 +359,7 @@ function CardModal({
                 <textarea
                   id="cm-ben"
                   rows={3}
-                  className="w-full rounded-2xl border border-input bg-card px-4 py-2.5 text-sm"
+                  className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 text-sm"
                   value={f.benefits}
                   onChange={(e) => set('benefits', e.target.value)}
                 />
@@ -367,7 +368,7 @@ function CardModal({
                 <textarea
                   id="cm-desc"
                   rows={2}
-                  className="w-full rounded-2xl border border-input bg-card px-4 py-2.5 text-sm"
+                  className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 text-sm"
                   value={f.description}
                   onChange={(e) => set('description', e.target.value)}
                 />
@@ -376,7 +377,7 @@ function CardModal({
                 <textarea
                   id="cm-ch"
                   rows={3}
-                  className="w-full rounded-2xl border border-input bg-card px-4 py-2.5 text-sm"
+                  className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 text-sm"
                   value={f.majorCharges}
                   onChange={(e) => set('majorCharges', e.target.value)}
                 />
@@ -385,7 +386,7 @@ function CardModal({
                 <textarea
                   id="cm-el"
                   rows={3}
-                  className="w-full rounded-2xl border border-input bg-card px-4 py-2.5 text-sm"
+                  className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 text-sm"
                   value={f.eligibilityHighlights}
                   onChange={(e) => set('eligibilityHighlights', e.target.value)}
                 />
@@ -394,7 +395,7 @@ function CardModal({
                 <textarea
                   id="cm-dis"
                   rows={2}
-                  className="w-full rounded-2xl border border-input bg-card px-4 py-2.5 text-sm"
+                  className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 text-sm"
                   value={f.disclosures}
                   onChange={(e) => set('disclosures', e.target.value)}
                 />

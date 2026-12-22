@@ -75,6 +75,10 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /* A dialog opened from a right-aligned table cell must not inherit that cell's alignment. */
+  dialog {
+    text-align: start;
+  }
 }
 
 /* F-817: reference look on a creamy, warm palette — cream canvas, warm-white cards, near-black primary, orange hero
