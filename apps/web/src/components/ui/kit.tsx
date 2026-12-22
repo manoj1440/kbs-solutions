@@ -120,9 +120,9 @@ export function StatCard({
       <div className="flex items-start justify-between gap-3">
         <span className={cn('text-ui font-medium', emphasis ? 'text-white/85' : 'text-fg-2')}>{label}</span>
       </div>
-      <div data-skeleton="text" className="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="truncate text-[28px] leading-9 font-semibold tabular-nums sm:text-[32px] sm:leading-10">{value}</span>
-        {delta}
+      <div className="mt-2 grid min-w-0 gap-1">
+        <Figure value={value} max={2} className="leading-10" />
+        {delta ? <span className="justify-self-start">{delta}</span> : null}
       </div>
       {hint ? <p data-skeleton="text" className={cn('mt-1 text-xs leading-relaxed', emphasis ? 'text-white/85' : 'text-muted-foreground')}>{hint}</p> : null}
       {chart ? <div data-skeleton="block" className="mt-3">{chart}</div> : null}
@@ -232,11 +232,24 @@ export function EmptyState({
 /** Only these tones say something (good, needs attention, problem); the others were decoration. */
 const SIGNAL = new Set<Tone>(['emerald', 'amber', 'rose']);
 
-/** A long amount gets smaller until it fits its card: cutting it would show a wrong figure. Widths are Manrope's, in em. */
-function fitFigure(value: React.ReactNode): React.CSSProperties | undefined {
-  if (typeof value !== 'string' && typeof value !== 'number') return undefined;
-  const em = [...String(value)].reduce((w, ch) => w + (/[.,\s]/.test(ch) ? 0.32 : 0.63), 0);
-  return { fontSize: `min(1.5rem, calc(100cqw / ${em.toFixed(2)}))` };
+/**
+ * A large number that always fits its box: a long amount gets smaller, because cutting it would show a wrong figure.
+ * `max` is its normal size in rem. Character widths are Manrope's, in em.
+ */
+export function Figure({ value, max = 1.5, className }: { value: React.ReactNode; max?: number; className?: string }) {
+  const plain = typeof value === 'string' || typeof value === 'number';
+  const em = plain ? [...String(value)].reduce((w, ch) => w + (/[.,\s]/.test(ch) ? 0.32 : 0.63), 0) : 0;
+  return (
+    <span className="@container block min-w-0">
+      <span
+        data-skeleton="text"
+        className={cn('block font-semibold whitespace-nowrap tabular-nums', className)}
+        style={{ fontSize: em ? `min(${max}rem, calc(100cqw / ${em.toFixed(2)}))` : `${max}rem` }}
+      >
+        {value}
+      </span>
+    </span>
+  );
 }
 
 /** F-808 compact KPI for dense workspaces: label, value and one short line; `href` makes it a filter link, `active` marks the applied one. */
@@ -261,10 +274,8 @@ export function MiniStat({
         {SIGNAL.has(tone) ? <span className={cn('mt-[5px] size-1.5 shrink-0 rounded-full', TONE[tone].bar)} aria-hidden="true" /> : null}
         {label}
       </span>
-      <span className="@container mt-1 block min-w-0">
-        <span data-skeleton="text" className="block text-2xl leading-8 font-semibold whitespace-nowrap text-foreground tabular-nums" style={fitFigure(value)}>
-          {value}
-        </span>
+      <span className="mt-1 block min-w-0">
+        <Figure value={value} className="leading-8 text-foreground" />
       </span>
       {hint ? <span data-skeleton="text" className="line-clamp-2 block text-2xs leading-snug text-muted-foreground">{hint}</span> : null}
     </>
@@ -589,7 +600,7 @@ export function RailCard({
   );
 }
 
-const STRIP_COLS = { 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4', 5: 'sm:grid-cols-3 xl:grid-cols-5', 6: 'sm:grid-cols-3 xl:grid-cols-6', 8: 'sm:grid-cols-4 xl:grid-cols-8' } as const;
+const STRIP_COLS = { 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-2 lg:grid-cols-4', 5: 'sm:grid-cols-3 xl:grid-cols-5', 6: 'sm:grid-cols-3 xl:grid-cols-6', 8: 'sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8' } as const;
 
 /**
  * F-814 U12, F-828: the page's figures (`MiniStat`s) as one white card divided by hairlines — a grid from `sm`, a

@@ -20,7 +20,7 @@ import { redirect } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 import { DeltaBadge, MiniBars, StackedBars } from '@/components/ui/charts';
-import { Callout, MiniStat, RailCard, SectionCard, selectClass } from '@/components/ui/kit';
+import { Callout, Figure, MiniStat, RailCard, SectionCard, selectClass } from '@/components/ui/kit';
 import { istNow, PERIODS, resolvePeriod } from '@/lib/admin-overview';
 import { ApiError, apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -185,7 +185,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
             <span data-skeleton="text" className="glass-tile rounded-md px-3 py-1 text-2xs font-medium text-fg-2">{rangeLabel}</span>
           </div>
           <div>
-            <p data-skeleton="text" className="truncate text-[40px] leading-[48px] font-semibold text-foreground tabular-nums">{formatInr(earned)}</p>
+            <Figure value={formatInr(earned)} max={2.5} className="leading-[48px] text-foreground" />
             <p data-skeleton="text" className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               {prev ? <DeltaBadge current={earned} previous={prev.payoutEarnedInr} suffix="" /> : null}
               <span>
@@ -193,7 +193,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
               </span>
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-wrap gap-2 [&>*]:grow">
             <Button asChild>
               <Link href="/admin/payouts/requests" prefetch={false}>
                 <Wallet />
@@ -217,7 +217,9 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                 return (
                   <Link key={t.role} href={`/admin/users?role=${t.role}`} prefetch={false} className="min-w-0 rounded-xl bg-card p-2.5 transition-colors hover:bg-surface-strong focus-visible:outline-2 focus-visible:outline-ring">
                     <span className="block truncate text-2xs font-medium text-fg-2 capitalize">{t.label}</span>
-                    <span className="mt-1 block text-lg leading-6 font-semibold text-foreground tabular-nums">{t.n}</span>
+                    <span className="mt-1 block">
+                      <Figure value={t.n} max={1.125} className="leading-6 text-foreground" />
+                    </span>
                     <span className={cn('mt-1 block truncate text-2xs font-medium', active ? 'text-success' : 'text-muted-foreground')}>{active ? `${active} active` : 'None active'}</span>
                   </Link>
                 );
@@ -233,7 +235,9 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
                 <span className="flex items-start justify-between gap-2">
                   <span className="text-ui font-medium text-fg-2">{k.label}</span>
                 </span>
-                <span data-skeleton="text" className="mt-3 block truncate text-[28px] leading-9 font-semibold tabular-nums">{k.value.toLocaleString('en-IN')}</span>
+                <span className="mt-3 block">
+                  <Figure value={k.value.toLocaleString('en-IN')} max={1.75} className="leading-9" />
+                </span>
                 <span data-skeleton="text" className="mt-2 flex min-w-0 flex-wrap items-center gap-1.5 text-2xs">
                   {k.prev != null ? <DeltaBadge current={k.value} previous={k.prev} suffix="" /> : null}
                   <span className="text-muted-foreground">

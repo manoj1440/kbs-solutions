@@ -142,7 +142,7 @@ export default async function TelecallerTrainingPage({
       </div>
 
       <SectionCard icon={GraduationCap} tone="violet" title="Modules" description="Best score against the pass mark, attempts, video and pass date.">
-        <ol className="grid gap-4 md:grid-cols-3">
+        <ol className="grid gap-4 lg:grid-cols-3">
           {d.modules.map((m) => {
             const done = m.status === 'PASSED';
             const locked = m.status === 'LOCKED';

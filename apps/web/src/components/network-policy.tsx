@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { selectClass } from '@/components/ui/kit';
 import { Label } from '@/components/ui/label';
 import { clientApi } from '@/lib/client-api';
+import { cn } from '@/lib/utils';
 import { type WfhRow, wfhActive, wfhOpen } from '@/lib/wfh';
 
 export type { WfhRow };
@@ -225,7 +226,7 @@ export function GrantWfhForm({
           <Label htmlFor="wfh-tc">Telecaller</Label>
           <select
             id="wfh-tc"
-            className={selectClass}
+            className={cn(selectClass, 'max-md:h-11')}
             value={target}
             onChange={(e) => setTarget(e.target.value)}
           >

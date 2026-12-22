@@ -5,7 +5,7 @@ import Link from 'next/link';
 
 import { type ExceptionItem, PayoutExceptionsTable } from '@/components/payout-exceptions-table';
 import { Button } from '@/components/ui/button';
-import { Callout, Meter, MiniStat, selectClass, TONE, type Tone, StatStrip } from '@/components/ui/kit';
+import { Callout, Figure, Meter, MiniStat, selectClass, TONE, type Tone, StatStrip } from '@/components/ui/kit';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -160,7 +160,7 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
           </section>
           <div className="grid gap-3">
             <section aria-label="Confirmed transfers" className="rounded-2xl border border-border bg-card p-4 shadow-card">
-              <div data-skeleton="text" className="text-2xl font-semibold text-foreground tabular-nums">{formatInr(d.confirmedTransfers.amountInr)}</div>
+              <Figure value={formatInr(d.confirmedTransfers.amountInr)} className="leading-8 text-foreground" />
               <div data-skeleton="text" className="mt-1 text-xs text-fg-2">
                 Confirmed transfers · {d.confirmedTransfers.count} paid request(s) · {d.missingProof} recorded without proof
               </div>
@@ -174,7 +174,7 @@ export async function PayoutDashboard({ basePath, requestBase, sp, title, canAck
                 <div data-skeleton="block" className="grid grid-cols-4 gap-2 text-center text-sm">
                   {aging.map(([l, n], i) => (
                     <div key={l} className="rounded-xl border border-border p-2.5">
-                      <div className="text-lg font-semibold text-foreground tabular-nums">{n}</div>
+                      <Figure value={n} max={1.125} className="leading-7 text-foreground" />
                       <div className="text-xs text-muted-foreground">{l}</div>
                       <Meter className="mt-2 h-1" value={n} max={agingMax} tone={i >= 2 ? 'rose' : i === 1 ? 'amber' : 'sky'} label={`${l} pending`} />
                     </div>

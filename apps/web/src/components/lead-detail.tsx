@@ -84,7 +84,7 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
       >
         <section
           aria-labelledby="bank-status-title"
-          className="grid gap-5 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6 md:grid-cols-[220px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)]"
+          className="grid gap-5 overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-card sm:p-6 lg:grid-cols-[260px_minmax(0,1fr)]"
         >
           <div className="grid content-start gap-3">
             <CreditCardArt bankCode={bankCode} bankName={l.bank.displayName} cardName={l.card.name} className="max-w-[260px]" />

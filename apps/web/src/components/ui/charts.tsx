@@ -127,11 +127,11 @@ export function MiniBars({
 }) {
   const max = Math.max(...items.map((i) => i.value), 0);
   return (
-    <ul data-skeleton="block" className={cn('grid gap-2.5', className)}>
+    <ul data-skeleton="block" className={cn('grid grid-cols-1 gap-2.5', className)}>
       {items.map((item, i) => {
         const pct = max ? Math.round((item.value / max) * 100) : 0;
         return (
-          <li key={i} className="grid gap-1">
+          <li key={i} className="grid grid-cols-1 gap-1">
             <div className="flex items-baseline justify-between gap-3 text-xs">
               <span className="min-w-0 truncate text-fg-2">{item.label}</span>
               <span className="shrink-0 font-semibold text-foreground tabular-nums">

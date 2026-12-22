@@ -25,4 +25,8 @@ test('figures stay inside their card, whatever the amount', async ({ page }) => 
     expect(m.lines, `${m.value} stays on one line`).toBe(1);
   }
   expect(measured[0]!.size).toBe(24); // a short figure keeps its full size
+  // a bar's label shortens; its number and bar stay inside
+  const bars = page.getByTestId('narrow-figures').locator('ul').last();
+  expect(await bars.evaluate((ul) => ul.querySelector('li')!.getBoundingClientRect().right - ul.parentElement!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+  await expect(bars.getByText('12,34,567')).toBeVisible();
 });

@@ -79,6 +79,7 @@ export default function ComponentGallery() {
                 <MiniStat label="Payout earned" value="₹12,34,567.00" tone="amber" />
                 <MiniStat label="Payout earned" value="₹12,34,56,789.00" tone="amber" />
               </div>
+              <MiniBars className="mt-4" items={[{ label: 'A long bank value that has to shorten', value: 1234567, hint: '100%' }]} />
             </SectionCard>
           </div>
           <TrendChart

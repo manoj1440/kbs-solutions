@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Callout, SectionCard, selectClass } from '@/components/ui/kit';
 import { Label } from '@/components/ui/label';
 import { clientApi } from '@/lib/client-api';
+import { cn } from '@/lib/utils';
 
 const istDate = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10);
 const todayIst = () => istDate(Date.now());
@@ -85,7 +86,7 @@ function PaymentForm({ request, mode, onDone }: { request: PayoutRequestDto; mod
   const id = (s: string) => `${mode}-${s}`;
   return (
     <div className="grid gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-end gap-3 sm:grid-cols-2">
         <div className="grid gap-1">
           <Label htmlFor={id('date')}>Paid on</Label>
           <Input id={id('date')} type="date" max={todayIst()} value={date} onChange={(e) => setDate(e.target.value)} />
@@ -100,7 +101,7 @@ function PaymentForm({ request, mode, onDone }: { request: PayoutRequestDto; mod
         </div>
         <div className="grid gap-1">
           <Label htmlFor={id('method')}>Method</Label>
-          <select id={id('method')} className={selectClass} value={method} onChange={(e) => setMethod(e.target.value)}>
+          <select id={id('method')} className={cn(selectClass, 'max-md:h-11')} value={method} onChange={(e) => setMethod(e.target.value)}>
             {PAYMENT_METHODS.map((m) => (
               <option key={m} value={m}>
                 {m}

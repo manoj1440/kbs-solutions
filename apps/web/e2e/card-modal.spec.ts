@@ -56,3 +56,18 @@ test('Edit card: the dialog is centred and every label lines up with its field',
   expect(layout.headerGap).toBeLessThanOrEqual(1.5);
   await assertHealthyPage(page);
 });
+
+test('dialogs have no empty scrollbar strip on the right', async ({ page }) => {
+  await login(page, ADMIN);
+  for (const [path, button] of [
+    ['/admin/users', 'Create user'],
+    ['/admin/mis', 'Upload MIS'],
+  ] as const) {
+    await page.goto(path);
+    await page.getByRole('button', { name: button }).first().click();
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    const strip = await dialog.evaluate((d: HTMLDialogElement) => (d.scrollHeight > d.clientHeight ? 0 : d.offsetWidth - d.clientWidth - 2 * parseFloat(getComputedStyle(d).borderLeftWidth)));
+    expect(strip, `${button} dialog`).toBeLessThanOrEqual(1);
+  }
+});

@@ -41,7 +41,7 @@ export default async function TrainingAdmin() {
           {mods.data.length === 0 ? (
             <EmptyState icon={GraduationCap} className="m-3" title="No training modules" />
           ) : (
-            <div className="grid gap-4 p-4 md:grid-cols-3">
+            <div className="grid gap-4 p-4 lg:grid-cols-3">
               {mods.data.map((m) => {
                 const live = m.status === 'PUBLISHED';
                 const checks = [

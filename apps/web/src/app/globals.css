@@ -639,8 +639,7 @@ html:has(.admin-workspace) {
   scrollbar-gutter: stable;
 }
 
-.admin-workspace aside nav,
-.admin-workspace dialog {
+.admin-workspace aside nav {
   scrollbar-gutter: stable;
 }
 

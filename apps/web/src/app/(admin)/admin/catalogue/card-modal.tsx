@@ -162,7 +162,7 @@ function CardModal({
     <dialog
       ref={ref}
       aria-label={cardId ? 'Edit card' : 'Create card'}
-      className="fixed top-1/2 left-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden glass-strong rounded-2xl p-0 text-foreground [scrollbar-gutter:auto]! backdrop:bg-black/45 open:flex open:flex-col"
+      className="fixed top-1/2 left-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden glass-strong rounded-2xl p-0 text-foreground backdrop:bg-black/45 open:flex open:flex-col"
       onClose={onClose}
     >
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">

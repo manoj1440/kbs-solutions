@@ -10,7 +10,7 @@ import { columnHelper, DataTable } from '@/components/data-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Callout, EmptyState, Field, humanize, Meter, PageHeader, SectionCard, StatCard, StatGrid, TONE, type Tone } from '@/components/ui/kit';
+import { Callout, EmptyState, Field, humanize, Figure, Meter, PageHeader, SectionCard, StatCard, StatGrid, TONE, type Tone } from '@/components/ui/kit';
 import { clientApi } from '@/lib/client-api';
 import { cn } from '@/lib/utils';
 
@@ -55,7 +55,9 @@ function Count({ label, value, total, tone, icon: Icon }: { label: string; value
         <Icon className={cn('size-3.5', TONE[tone].text)} aria-hidden="true" />
         {label}
       </div>
-      <div className="mt-1 text-xl font-semibold text-foreground tabular-nums">{value}</div>
+      <div className="mt-1">
+        <Figure value={value} max={1.25} className="leading-7 text-foreground" />
+      </div>
       <Meter value={value} max={total} tone={tone} className="mt-2 h-1.5" label={label} />
     </div>
   );

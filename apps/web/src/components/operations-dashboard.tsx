@@ -6,7 +6,7 @@ import Link from 'next/link';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Callout, EmptyState, Field, IconTile, Meter, SectionCard, selectClass, type Tone } from '@/components/ui/kit';
+import { Callout, EmptyState, Field, IconTile, Figure, Meter, SectionCard, selectClass, type Tone } from '@/components/ui/kit';
 import { apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -131,16 +131,16 @@ function Bars({ rows, max, tone, empty, emptyIcon }: { rows: { key: string; labe
   if (rows.length === 0) return <EmptyState icon={emptyIcon} title={empty} className="py-6" />;
   const top = Math.max(1, max ?? 0, ...rows.map((r) => r.count));
   return (
-    <ul data-skeleton="block" className="grid gap-3">
+    <ul data-skeleton="block" className="grid grid-cols-1 gap-3">
       {rows.map((r) => {
         const muted = MUTED.has(r.label);
         return (
-          <li key={r.key} className="grid gap-1">
+          <li key={r.key} className="grid grid-cols-1 gap-1">
             <div className="flex items-baseline justify-between gap-3 text-ui">
               <span className={cn('min-w-0 truncate', muted ? 'text-muted-foreground' : 'text-foreground')} title={r.label}>
                 {r.label}
               </span>
-              <span className="font-semibold text-foreground tabular-nums">{r.count}</span>
+              <span className="shrink-0 font-semibold text-foreground tabular-nums">{r.count}</span>
             </div>
             <Meter value={r.count} max={top} tone={muted ? 'slate' : tone} className="h-1.5" label={r.label} />
           </li>
@@ -355,8 +355,8 @@ export function OpsSections({ d }: { d: OpsDashboard }) {
         >
           <div className="col-span-2 flex min-w-0 flex-col bg-surface-muted px-4 py-3.5">
             <div className="text-xs leading-4 font-medium text-fg-2">Confirmed transfers</div>
-            <div data-skeleton="text" className="mt-1 text-2xl leading-8 font-semibold text-foreground tabular-nums">
-              {formatInr(a.payouts.confirmedTransfersInr.amountInr ?? 0)}
+            <div className="mt-1">
+              <Figure value={formatInr(a.payouts.confirmedTransfersInr.amountInr ?? 0)} className="leading-8 text-foreground" />
             </div>
             <p className="mt-auto pt-2 text-2xs leading-snug text-muted-foreground">{basis(a.payouts.confirmedTransfersInr)}</p>
           </div>
