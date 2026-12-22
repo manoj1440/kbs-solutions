@@ -35,3 +35,4 @@ Every web page (1440 and 390 px) and every app screen was photographed for each 
 - `apps/web/test/status-components.test.tsx` covers the quiet state; `filter-skeletons` (F-827) passes on the new layout.
 - The app has no automated screen test; its screens were compared by photo, built for the browser.
 - `card-modal` (web e2e) checks that the Edit card dialog is centred, labels line up with their fields, and fields in one row start at the same height.
+- `figures-fit` (web e2e) checks that amounts up to crores stay on one line inside a narrow card.

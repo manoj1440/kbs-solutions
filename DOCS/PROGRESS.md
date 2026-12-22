@@ -4,6 +4,10 @@
 
 ## Current state (as of 2026-12-22, session 37)
 
+- **Session 37, second fix (F-828, owner request): amounts stay inside their card on the Admin home.**
+  - **Cause:** `MiniStat` (`kit.tsx`) printed every value at 24 px, whatever the card's width. A long value now gets smaller until it fits, and is never cut. In "All time" the payout amount has its own row, so it stays large.
+  - **Tests:** new web e2e `figures-fit` failed before the fix. It measures the component gallery, so the e2e web server now runs with `KBS_DEV_GALLERY=1` (CI and `e2e-isolated.sh`). Web e2e 120 passed, 2 skipped; web unit tests, types and lint pass.
+
 - **Session 37 (F-828, owner request): the Edit card dialog on `/admin/catalogue` lines up.**
   - **Cause:** the dialog opens from a right-aligned table cell and inherited that alignment. All dialogs now reset it (`globals.css`).
   - **Also fixed:** fields in one row start at the same height when only one has a hint (shared `Field` in `kit.tsx`); the header and footer reach the dialog's right edge; the two fees sit side by side and Categories has the full width.
