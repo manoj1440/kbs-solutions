@@ -2,7 +2,12 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-19, session 36)
+## Current state (as of 2026-12-22, session 37)
+
+- **Session 37 (F-828, owner request): the Edit card dialog on `/admin/catalogue` lines up.**
+  - **Cause:** the dialog opens from a right-aligned table cell and inherited that alignment. All dialogs now reset it (`globals.css`).
+  - **Also fixed:** fields in one row start at the same height when only one has a hint (shared `Field` in `kit.tsx`); the header and footer reach the dialog's right edge; the two fees sit side by side and Categories has the full width.
+  - **Tests:** new web e2e `card-modal` failed before the fix. Web e2e 118 passed, 2 skipped; web unit tests, types and lint pass. Looked at locally on desktop, phone and dark mode.
 
 - **Session 36 (owner request): Telecaller and Advisor accounts checked on the live Android app.** The main screens of both were opened and read by element positions (they block screenshots on purpose): aligned, nothing cut off.
   - **Fixed, `9828076` (API):** a failed call showed the provider's raw error, with a host and a setting name, to Telecallers and Managers. They now get a plain sentence; the Admin keeps the original (F-309). Covered by unit and e2e tests; not seen on a Telecaller's screen since the fix.

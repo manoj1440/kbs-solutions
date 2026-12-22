@@ -34,3 +34,4 @@ Every web page (1440 and 390 px) and every app screen was photographed for each 
 - Web: 52 pages photographed at two widths with no sideways overflow; dark mode looked at on six pages. Measured text contrast passes AA on eight pages in light and dark, and the figure cards have no empty cells on 23 pages at seven widths from 700 to 1536 px.
 - `apps/web/test/status-components.test.tsx` covers the quiet state; `filter-skeletons` (F-827) passes on the new layout.
 - The app has no automated screen test; its screens were compared by photo, built for the browser.
+- `card-modal` (web e2e) checks that the Edit card dialog is centred, labels line up with their fields, and fields in one row start at the same height.
