@@ -30,6 +30,8 @@ Title and date                      Period | Choose dates
 - For Today the chart shows the last 14 days and says so.
 - Approved and activated are each a share of leads, never of each other: the bank reports them separately (INV-01..03).
 - The payout parts always add up to the total. Money still in its holding period counts as "Not requested yet".
+- Past 45 days the chart shows weeks. When the last week is cut short by today, the note says how many days it covers. Axis numbers are always round.
+- The opened follow-ups list shows the 5 oldest and says so when there are more.
 - A change against the previous period is shown only when that period had a figure.
 - Cards by leads and the caller list are not repeated here; they stay on Bank / card mix and Caller performance.
 
@@ -45,3 +47,4 @@ No API change.
 
 - Web e2e 122 passed, 2 skipped; web unit tests, types and lint pass.
 - Looked at with sparse, normal and very large figures, at 390, 768, 1024, 1280, 1440 and 1536 px, and in dark mode at 1280 px. No text runs outside its card.
+- Busy data: a throwaway local database with 9,017 leads, 2,987 payouts, 25,015 calling records, 27,149 calls and 200 extra people. 84 figures over four periods equalled separate SQL counts, and the four queue counts matched. The page loaded in 0.5 to 0.8 seconds on a local machine.

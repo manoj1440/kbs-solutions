@@ -6,6 +6,7 @@
 
 - **Session 37, new Business overview (F-829, owner request): a simpler Admin home.** Design plan and rules: `DOCS/features/F-829-business-overview-redesign.md`.
   - **Page:** one message with one button, then payout, leads and calls, the leads chart, what waits for action, calling, all time and recent leads. Every figure appears once.
+  - **Busy data:** checked on a throwaway database with 9,017 leads and 27,149 calls; every figure equalled SQL. Fixed from it: weekly bars past 45 days, round axis numbers, a wrapping label, and the follow-ups list now says it shows the 5 oldest.
   - **Changed behaviour:** it opens on the last 30 days instead of Today. Web only, no API change.
   - **Tests:** web e2e 122 passed, 2 skipped; web unit tests, types and lint pass.
 
