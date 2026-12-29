@@ -91,7 +91,7 @@ export interface AdminTrendResponse {
 export interface AdminTodayResponse {
   followUps: { count: number; overdue: number; items: { id: string; text: string; dueAt: string; ownerName: string | null; kind: 'LEAD' | 'CALLBACK'; leadId: string | null }[] };
   onboarding: { count: number; items: { userId: string; fullName: string | null; publicRef: string; submittedAt: string | null }[] };
-  payoutApprovals: { count: number; items: { id: string; publicRef: string; advisorName: string | null; amountInr: number; submittedAt: string }[] };
+  payoutApprovals: { count: number; items: { id: string; publicRef: string; advisorName: string | null; /** 0 until the Admin sets the amount */ amountInr: number; cards: number; submittedAt: string }[] };
   misExceptions: { unmatched: number; conflicts: number };
   asOf: string;
 }

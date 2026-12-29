@@ -228,7 +228,7 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
           title: 'Payout approvals',
           icon: Wallet,
           count: today.payoutApprovals.count,
-          detail: today.payoutApprovals.items[0] ? `${today.payoutApprovals.items[0].advisorName ?? today.payoutApprovals.items[0].publicRef}, ${formatInr(today.payoutApprovals.items[0].amountInr)}` : 'None waiting for you',
+          detail: today.payoutApprovals.items[0] ? `${today.payoutApprovals.items[0].advisorName ?? today.payoutApprovals.items[0].publicRef}, ${today.payoutApprovals.items[0].amountInr ? formatInr(today.payoutApprovals.items[0].amountInr) : plural(today.payoutApprovals.items[0].cards, 'card', 'cards')}` : 'None waiting for you',
           href: '/admin/payouts/requests?awaitingMe=true',
         },
         {

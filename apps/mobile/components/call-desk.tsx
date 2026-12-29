@@ -131,7 +131,7 @@ export function CallDesk({
       } catch {
         /* keep last state */
       }
-    }, 2000);
+    }, 5000);
     return () => clearInterval(id);
   }, [call]);
 

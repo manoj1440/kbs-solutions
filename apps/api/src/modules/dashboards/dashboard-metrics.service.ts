@@ -34,6 +34,45 @@ export interface Scope {
 
 const m = (value: number, source: MetricSource, dateBasis: string, denominator?: { label: string; value: number }, amountInr?: number): Metric => ({ value, source, dateBasis, ...(denominator ? { denominator } : {}), ...(amountInr !== undefined ? { amountInr } : {}) });
 
+interface CallingCounts {
+  uploaded: number;
+  assigned: number;
+  active: number;
+  hidden: number;
+  confirmed: number;
+  failedBeforeProvider: number;
+  connected: number;
+  noAnswer: number;
+  failed: number;
+  contacted: number;
+  connectedWithRecording: number;
+  callbacksDue: number;
+  callbacksDone: number;
+  delivered: number;
+  outcomes: [string, number][];
+  shares: [string, number][];
+}
+
+/** One way to present calling figures, for a team total and for each person alike. */
+function callingView(c: CallingCounts) {
+  const shareTotal = c.shares.reduce((a, [, n]) => a + n, 0);
+  return {
+    records: { uploaded: m(c.uploaded, 'KBS_CALLING', DATE_BASIS.record), assigned: m(c.assigned, 'KBS_CALLING', DATE_BASIS.record, { label: 'uploaded', value: c.uploaded }), active: m(c.active, 'KBS_CALLING', DATE_BASIS.record, { label: 'assigned', value: c.assigned }), hidden: m(c.hidden, 'KBS_CALLING', DATE_BASIS.record) },
+    calls: {
+      attempts: m(c.confirmed, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt),
+      failedBeforeProvider: m(c.failedBeforeProvider, 'KBS_CALLING', DATE_BASIS.attempt),
+      connected: m(c.connected, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: c.confirmed }),
+      notAnswered: m(c.noAnswer, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: c.confirmed }),
+      failed: m(c.failed, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: c.confirmed }),
+      uniqueCustomersContacted: m(c.contacted, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt),
+      recordingsAvailable: m(c.connectedWithRecording, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'connected calls', value: c.connected }),
+    },
+    callbacks: { due: m(c.callbacksDue, 'KBS_CALLING', DATE_BASIS.followUp), completed: m(c.callbacksDone, 'KBS_CALLING', DATE_BASIS.followUp) },
+    outcomes: Object.fromEntries(c.outcomes.map(([k, n]) => [k, m(n, 'KBS_CALLING', DATE_BASIS.outcome)])),
+    shares: { total: m(shareTotal, 'KBS_SHARING', DATE_BASIS.share), delivered: m(c.delivered, 'KBS_SHARING', DATE_BASIS.share, { label: 'shares recorded', value: shareTotal }), byKind: Object.fromEntries(c.shares.map(([k, n]) => [k, m(n, 'KBS_SHARING', DATE_BASIS.share)])) },
+  };
+}
+
 /**
  * F-702 / F-703 metric engine (REQ-15 §15.2, REQ-16 §16.3). One implementation for Manager and Admin views so a
  * Manager's totals equal the Admin view filtered to that team (DASH-02). Every figure is a separate metric with its
@@ -110,18 +149,14 @@ export class DashboardMetricsService {
 
   // ── calling (Telecaller operations) ──
   async calling(scope: Scope, q: DashboardQuery) {
-    const range = this.range(q);
     const tc = scope.telecallerIds;
-    const recWhere = { ...(tc ? { assignedTelecallerUserId: { in: tc } } : {}), ...(q.pincode ? { pincode: q.pincode } : {}), ...(q.state ? { resolvedState: { equals: q.state, mode: 'insensitive' as const } } : {}) };
-    const recRange = range ? { createdAt: range } : {};
+    const { recWhere, attWhere, onRecord, range } = this.callingWhere(tc, q);
     const [uploaded, assigned, active, hidden] = await Promise.all([
-      this.prisma.client.callingRecord.count({ where: { ...recWhere, ...recRange } }),
-      this.prisma.client.callingRecord.count({ where: { ...recWhere, ...recRange, assignedTelecallerUserId: tc ? { in: tc } : { not: null } } }),
-      this.prisma.client.callingRecord.count({ where: { ...recWhere, ...recRange, assignedTelecallerUserId: tc ? { in: tc } : { not: null }, hiddenAt: null, suppressed: false } }),
-      this.prisma.client.callingRecord.count({ where: { ...recWhere, ...recRange, hiddenAt: { not: null } } }),
+      this.prisma.client.callingRecord.count({ where: { ...recWhere } }),
+      this.prisma.client.callingRecord.count({ where: { ...recWhere, assignedTelecallerUserId: tc ? { in: tc } : { not: null } } }),
+      this.prisma.client.callingRecord.count({ where: { ...recWhere, assignedTelecallerUserId: tc ? { in: tc } : { not: null }, hiddenAt: null, suppressed: false } }),
+      this.prisma.client.callingRecord.count({ where: { ...recWhere, hiddenAt: { not: null } } }),
     ]);
-    const onRecord = q.pincode || q.state ? { callingRecord: { ...(q.pincode ? { pincode: q.pincode } : {}), ...(q.state ? { resolvedState: { equals: q.state, mode: 'insensitive' as const } } : {}) } } : {};
-    const attWhere = { ...(tc ? { telecallerUserId: { in: tc } } : {}), ...(range ? { initiatedAt: range } : {}), ...onRecord };
     const [confirmed, failedBeforeProvider, connected, noAnswer, failed, connectedWithRecording, contacted] = await Promise.all([
       this.prisma.client.callAttempt.count({ where: { ...attWhere, providerCallId: { not: null } } }),
       this.prisma.client.callAttempt.count({ where: { ...attWhere, providerCallId: null } }),
@@ -139,21 +174,73 @@ export class DashboardMetricsService {
     const outcomes = await this.prisma.client.callOutcome.groupBy({ by: ['outcome'], where: { ...(tc ? { telecallerUserId: { in: tc } } : {}), ...(range ? { at: range } : {}), ...onRecord }, _count: { _all: true } });
     const shares = await this.prisma.client.shareAction.groupBy({ by: ['kind'], where: { callingRecordId: { not: null }, ...(tc ? { actorUserId: { in: tc } } : {}), ...(range ? { at: range } : {}) }, _count: { _all: true } });
     const delivered = await this.prisma.client.shareAction.count({ where: { callingRecordId: { not: null }, ...(tc ? { actorUserId: { in: tc } } : {}), ...(range ? { at: range } : {}), deliveryStatus: 'DELIVERED' } });
-    const shareTotal = shares.reduce((a, s) => a + s._count._all, 0);
+    return callingView({ uploaded, assigned, active, hidden, confirmed, failedBeforeProvider, connected, noAnswer, failed, contacted: contacted.length, connectedWithRecording, callbacksDue, callbacksDone, delivered, outcomes: outcomes.map((o) => [o.outcome, o._count._all]), shares: shares.map((s) => [s.kind, s._count._all]) });
+  }
+
+  /**
+   * F-830: the figures of `calling` for each Telecaller, with one grouped query per figure. Asking `calling` person by person
+   * costs about 16 queries each, which is 40 seconds for 100 people when the database is in another region.
+   */
+  async callingPerTelecaller(ids: string[], q: DashboardQuery) {
+    const db = this.prisma.client;
+    const { recWhere, attWhere, onRecord, range } = this.callingWhere(ids, q);
+    const rec = (where: object) => db.callingRecord.groupBy({ by: ['assignedTelecallerUserId'], where: { ...recWhere, ...where }, _count: { _all: true } }).then((g) => new Map(g.map((x) => [x.assignedTelecallerUserId, x._count._all])));
+    const att = (where: object) => db.callAttempt.groupBy({ by: ['telecallerUserId'], where: { ...attWhere, ...where }, _count: { _all: true } }).then((g) => new Map(g.map((x) => [x.telecallerUserId, x._count._all])));
+    const cb = (where: object) => db.followUpTask.groupBy({ by: ['ownerUserId'], where: { ownerUserId: { in: ids }, callingRecordId: { not: null }, ...where }, _count: { _all: true } }).then((g) => new Map(g.map((x) => [x.ownerUserId, x._count._all])));
+    const shareWhere = { callingRecordId: { not: null }, actorUserId: { in: ids }, ...(range ? { at: range } : {}) };
+    const [assigned, active, hidden, confirmed, failedBeforeProvider, connected, noAnswer, failed, connectedWithRecording, contactedRows, callbacksDue, callbacksDone, outcomes, shares, delivered] = await Promise.all([
+      rec({}),
+      rec({ hiddenAt: null, suppressed: false }),
+      rec({ hiddenAt: { not: null } }),
+      att({ providerCallId: { not: null } }),
+      att({ providerCallId: null }),
+      att({ connectedAt: { not: null } }),
+      att({ providerState: 'NO_ANSWER' }),
+      att({ providerState: 'FAILED', providerCallId: { not: null } }),
+      att({ connectedAt: { not: null }, recording: { status: 'AVAILABLE' } }),
+      db.callAttempt.groupBy({ by: ['telecallerUserId', 'callingRecordId'], where: { ...attWhere, connectedAt: { not: null } } }),
+      cb({ doneAt: null, ...(range ? { dueAt: range } : { dueAt: { lte: new Date() } }) }),
+      cb({ doneAt: range ? range : { not: null } }),
+      db.callOutcome.groupBy({ by: ['telecallerUserId', 'outcome'], where: { telecallerUserId: { in: ids }, ...(range ? { at: range } : {}), ...onRecord }, _count: { _all: true } }),
+      db.shareAction.groupBy({ by: ['actorUserId', 'kind'], where: shareWhere, _count: { _all: true } }),
+      db.shareAction.groupBy({ by: ['actorUserId'], where: { ...shareWhere, deliveryStatus: 'DELIVERED' }, _count: { _all: true } }),
+    ]);
+    const contacted = new Map<string, number>();
+    for (const r of contactedRows) contacted.set(r.telecallerUserId, (contacted.get(r.telecallerUserId) ?? 0) + 1);
+    return new Map(
+      ids.map((id) => [
+        id,
+        callingView({
+          uploaded: assigned.get(id) ?? 0, // a person's records are the ones assigned to them
+          assigned: assigned.get(id) ?? 0,
+          active: active.get(id) ?? 0,
+          hidden: hidden.get(id) ?? 0,
+          confirmed: confirmed.get(id) ?? 0,
+          failedBeforeProvider: failedBeforeProvider.get(id) ?? 0,
+          connected: connected.get(id) ?? 0,
+          noAnswer: noAnswer.get(id) ?? 0,
+          failed: failed.get(id) ?? 0,
+          contacted: contacted.get(id) ?? 0,
+          connectedWithRecording: connectedWithRecording.get(id) ?? 0,
+          callbacksDue: callbacksDue.get(id) ?? 0,
+          callbacksDone: callbacksDone.get(id) ?? 0,
+          delivered: delivered.find((d) => d.actorUserId === id)?._count._all ?? 0,
+          outcomes: outcomes.filter((o) => o.telecallerUserId === id).map((o) => [o.outcome, o._count._all]),
+          shares: shares.filter((x) => x.actorUserId === id).map((x) => [x.kind, x._count._all]),
+        }),
+      ]),
+    );
+  }
+
+  private callingWhere(tc: string[] | null, q: DashboardQuery) {
+    const range = this.range(q);
+    const place = { ...(q.pincode ? { pincode: q.pincode } : {}), ...(q.state ? { resolvedState: { equals: q.state, mode: 'insensitive' as const } } : {}) };
+    const onRecord = q.pincode || q.state ? { callingRecord: place } : {};
     return {
-      records: { uploaded: m(uploaded, 'KBS_CALLING', DATE_BASIS.record), assigned: m(assigned, 'KBS_CALLING', DATE_BASIS.record, { label: 'uploaded', value: uploaded }), active: m(active, 'KBS_CALLING', DATE_BASIS.record, { label: 'assigned', value: assigned }), hidden: m(hidden, 'KBS_CALLING', DATE_BASIS.record) },
-      calls: {
-        attempts: m(confirmed, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt),
-        failedBeforeProvider: m(failedBeforeProvider, 'KBS_CALLING', DATE_BASIS.attempt),
-        connected: m(connected, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: confirmed }),
-        notAnswered: m(noAnswer, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: confirmed }),
-        failed: m(failed, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: confirmed }),
-        uniqueCustomersContacted: m(contacted.length, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt),
-        recordingsAvailable: m(connectedWithRecording, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'connected calls', value: connected }),
-      },
-      callbacks: { due: m(callbacksDue, 'KBS_CALLING', DATE_BASIS.followUp), completed: m(callbacksDone, 'KBS_CALLING', DATE_BASIS.followUp) },
-      outcomes: Object.fromEntries(outcomes.map((o) => [o.outcome, m(o._count._all, 'KBS_CALLING', DATE_BASIS.outcome)])),
-      shares: { total: m(shareTotal, 'KBS_SHARING', DATE_BASIS.share), delivered: m(delivered, 'KBS_SHARING', DATE_BASIS.share, { label: 'shares recorded', value: shareTotal }), byKind: Object.fromEntries(shares.map((s) => [s.kind, m(s._count._all, 'KBS_SHARING', DATE_BASIS.share)])) },
+      range,
+      onRecord,
+      recWhere: { ...(tc ? { assignedTelecallerUserId: { in: tc } } : {}), ...place, ...(range ? { createdAt: range } : {}) },
+      attWhere: { ...(tc ? { telecallerUserId: { in: tc } } : {}), ...(range ? { initiatedAt: range } : {}), ...onRecord },
     };
   }
 
@@ -183,9 +270,35 @@ export class DashboardMetricsService {
   }
 
   async advisors(scope: Scope, q: DashboardQuery) {
-    const where = this.leadWhere(scope, q);
+    return this.advisorView(await this.advisorRows(scope, q));
+  }
+
+  /** F-830: the figures of `advisors` for each person, from one read of the whole group instead of several reads per person. */
+  async advisorsPerPerson(ids: string[], q: DashboardQuery) {
+    const all = await this.advisorRows({ telecallerIds: [], advisorIds: ids, label: '' }, q);
+    const parts = new Map(ids.map((id) => [id, { leads: [], ents: [], payments: [] } as typeof all]));
+    for (const l of all.leads) parts.get(l.advisorUserId)?.leads.push(l);
+    for (const e of all.ents) parts.get(e.advisorUserId)?.ents.push(e);
+    for (const p of all.payments) parts.get(p.request.advisorUserId)?.payments.push(p);
+    return new Map([...parts].map(([id, rows]) => [id, this.advisorView(rows)]));
+  }
+
+  private async advisorRows(scope: Scope, q: DashboardQuery) {
+    const range = this.range(q);
+    const [leads, ents, payments] = await Promise.all([
+      this.prisma.client.lead.findMany({ where: this.leadWhere(scope, q), select: { id: true, advisorUserId: true, statusSnapshot: { select: { currentStage: true, finalDecision: true, cardActivationStatus: true, dropoffReason: true, declineCode: true, declineDescription: true, declineDescription2: true, declineType: true, reason: true } } } }),
+      // payouts for the same advisor population (entitlement eligible date)
+      this.prisma.client.payoutEntitlement.findMany({
+        where: { ...(scope.advisorIds ? { advisorUserId: { in: scope.advisorIds } } : {}), ...(q.bankId ? { bankId: q.bankId } : {}), ...(q.cardId ? { cardId: q.cardId } : {}), ...(range ? { eligibleAt: range } : {}) },
+        select: { advisorUserId: true, state: true, amountInr: true, requestItems: { where: { active: true }, take: 1, select: { request: { select: { state: true } } } } },
+      }),
+      this.prisma.client.externalPayment.findMany({ where: { state: { in: ['VERIFIED', 'EXCEPTION'] }, request: { state: 'PAID', ...(scope.advisorIds ? { advisorUserId: { in: scope.advisorIds } } : {}) } }, select: { amountInr: true, request: { select: { advisorUserId: true } } } }),
+    ]);
+    return { leads, ents, payments };
+  }
+
+  private advisorView({ leads, ents, payments }: Awaited<ReturnType<DashboardMetricsService['advisorRows']>>) {
     const tokens = this.config.getJson<string[]>('mis.blankValueTokens');
-    const leads = await this.prisma.client.lead.findMany({ where, select: { id: true, statusSnapshot: { select: { currentStage: true, finalDecision: true, cardActivationStatus: true, dropoffReason: true, declineCode: true, declineDescription: true, declineDescription2: true, declineType: true, reason: true } } } });
     const total = leads.length;
     const matched = leads.filter((l) => l.statusSnapshot).length;
     const dist = (field: 'currentStage' | 'finalDecision' | 'cardActivationStatus'): Distribution => {
@@ -208,14 +321,8 @@ export class DashboardMetricsService {
       const key = vals[0].trim();
       reasonCounts.set(key, (reasonCounts.get(key) ?? 0) + 1);
     }
-    // payouts for the same advisor population (entitlement eligible date)
-    const range = this.range(q);
-    const ents = await this.prisma.client.payoutEntitlement.findMany({
-      where: { ...(scope.advisorIds ? { advisorUserId: { in: scope.advisorIds } } : {}), ...(q.bankId ? { bankId: q.bankId } : {}), ...(q.cardId ? { cardId: q.cardId } : {}), ...(range ? { eligibleAt: range } : {}) },
-      select: { state: true, amountInr: true, requestItems: { where: { active: true }, take: 1, select: { request: { select: { state: true } } } } },
-    });
     const t = totalsOf(ents.map((e) => ({ bucket: bucketOf(e.state, e.requestItems[0]?.request.state), amountInr: Number(e.amountInr) })));
-    const paidConfirmed = await this.prisma.client.externalPayment.aggregate({ where: { state: { in: ['VERIFIED', 'EXCEPTION'] }, request: { state: 'PAID', ...(scope.advisorIds ? { advisorUserId: { in: scope.advisorIds } } : {}) } }, _sum: { amountInr: true } });
+    const confirmedInr = payments.reduce((sum, p) => sum + Math.round(Number(p.amountInr) * 100), 0) / 100;
     const pm = (b: keyof typeof t) => m(t[b].count, 'KBS_PAYOUT_LEDGER', DATE_BASIS.eligible, undefined, t[b].amountInr);
     return {
       leads: { created: m(total, 'KBS_LEADS', DATE_BASIS.lead), misMatched: m(matched, 'BANK_MIS', DATE_BASIS.lead, { label: 'leads', value: total }), awaitingMis: m(total - matched, 'BANK_MIS', DATE_BASIS.lead, { label: 'leads', value: total }) },
@@ -223,7 +330,7 @@ export class DashboardMetricsService {
       decision: dist('finalDecision'),
       activation: dist('cardActivationStatus'),
       bankReasons: { leadsWithReason: m(withReason, 'BANK_MIS', DATE_BASIS.lead, { label: 'leads with a bank status', value: matched }), top: [...reasonCounts.entries()].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count).slice(0, 10) },
-      payouts: { eligible: pm('eligible'), available: pm('available'), requested: pm('requested'), approvedUnpaid: pm('approvedUnpaid'), onHold: pm('onHold'), paid: pm('paid'), confirmedTransfersInr: m(Number(paidConfirmed._sum.amountInr ?? 0), 'ACCOUNTS_PAYMENT', 'Accounts paid date (all time)', undefined, Number(paidConfirmed._sum.amountInr ?? 0)) },
+      payouts: { eligible: pm('eligible'), available: pm('available'), requested: pm('requested'), approvedUnpaid: pm('approvedUnpaid'), onHold: pm('onHold'), paid: pm('paid'), confirmedTransfersInr: m(confirmedInr, 'ACCOUNTS_PAYMENT', 'Accounts paid date (all time)', undefined, confirmedInr) },
     };
   }
 }

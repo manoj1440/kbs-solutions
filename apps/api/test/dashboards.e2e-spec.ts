@@ -132,6 +132,18 @@ describe('F-702 Manager dashboard / F-703 Admin dashboards (DASH-01, DASH-02)', 
     const org = await get('/dashboards/admin/executive', admin);
     const tcs = await get('/dashboards/admin/telecallers', admin);
     expect(tcs.rows.reduce((s: number, r: { calls: { attempts: { value: number } } }) => s + r.calls.attempts.value, 0)).toBe(org.calling.calls.attempts.value);
+    // F-830: rows come from grouped queries; each must equal the same figures asked for that one person
+    const range = `from=${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)}`;
+    for (const filter of ['', `&${range}`, '&state=rajasthan']) {
+      for (const r of (await get(`/dashboards/admin/telecallers?${filter.slice(1)}`, admin)).rows) {
+        const one = (await get(`/dashboards/manager?telecallerId=${r.user.id}${filter}`, admin)).calling;
+        expect({ records: r.records, calls: r.calls, callbacks: r.callbacks, total: r.shares.total, outcomes: r.outcomes }).toEqual({ records: one.records, calls: one.calls, callbacks: one.callbacks, total: one.shares.total, outcomes: one.outcomes });
+      }
+    }
+    for (const r of (await get('/dashboards/admin/advisors', admin)).rows) {
+      const one = (await get(`/dashboards/manager?advisorId=${r.user.id}`, admin)).advisors;
+      expect({ leads: r.leads, decision: r.decision, activation: r.activation, payouts: r.payouts }).toEqual({ leads: one.leads, decision: one.decision, activation: one.activation, payouts: one.payouts });
+    }
     const mgrs = await get('/dashboards/admin/managers', admin);
     expect(mgrs.rows).toHaveLength(2);
     expect(mgrs.rows.reduce((s: number, r: { leads: { created: { value: number } } }) => s + r.leads.created.value, 0)).toBe(org.advisors.leads.created.value);
@@ -159,7 +171,6 @@ describe('F-702 Manager dashboard / F-703 Admin dashboards (DASH-01, DASH-02)', 
     expect(d.business.activated).toBe(2);
     expect(d.business.declined).toBe(1);
     expect(d.calling.calls.attempts.value).toBe(7);
-    expect(d.calling.byCaller).toHaveLength(2);
     expect(d.calling.pipeline.total).toBe(await prisma.callingRecord.count());
     expect(d.catalogue.banks.total).toBe(await prisma.bank.count());
     expect(d.recentLeads).toHaveLength(5);

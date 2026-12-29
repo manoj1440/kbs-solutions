@@ -76,7 +76,7 @@ export class AdminDashboardsService {
     this.assertAdmin(actor);
     const scope = await this.metrics.scope(actor, q);
     const leadListQuery = LeadListQuery.parse({ pageSize: 10, ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) });
-    const [peopleRows, pipeline, mis, leadsCum, payoutCum, advisors, calling, telecallers, banks, activeBanks, cards, publishedCards, recent] = await Promise.all([
+    const [peopleRows, pipeline, mis, leadsCum, payoutCum, advisors, calling, banks, activeBanks, cards, publishedCards, recent] = await Promise.all([
       this.prisma.client.user.groupBy({ by: ['role', 'status'], _count: { _all: true } }),
       this.callingQueue.summary(actor),
       this.misImport.applicationsSummary(),
@@ -84,7 +84,6 @@ export class AdminDashboardsService {
       this.payouts.summary(actor, PayoutDashboardQuery.parse({})),
       this.metrics.advisors(scope, q),
       this.metrics.calling(scope, q),
-      this.telecallers(actor, q),
       this.prisma.client.bank.count(),
       this.prisma.client.bank.count({ where: { active: true } }),
       this.prisma.client.creditCard.count(),
@@ -144,7 +143,6 @@ export class AdminDashboardsService {
         callbacks: calling.callbacks,
         outcomes: calling.outcomes,
         shares: calling.shares,
-        byCaller: telecallers.rows,
         pipeline: pipeline as CallingRecordsSummary,
       },
       previous,
@@ -214,14 +212,14 @@ export class AdminDashboardsService {
       this.prisma.client.advisorProfile.count({ where: { onboardingStep: 'AWAITING_REVIEW' } }),
       this.prisma.client.advisorProfile.findMany({ where: { onboardingStep: 'AWAITING_REVIEW' }, orderBy: { submittedAt: 'asc' }, take: 5, select: { submittedAt: true, user: { select: { id: true, fullName: true, publicRef: true } } } }),
       this.prisma.client.payoutRequest.count({ where: awaitingAdmin }),
-      this.prisma.client.payoutRequest.findMany({ where: awaitingAdmin, orderBy: { submittedAt: 'asc' }, take: 5, select: { id: true, publicRef: true, totalAmountInr: true, submittedAt: true, advisor: { select: { fullName: true } } } }),
+      this.prisma.client.payoutRequest.findMany({ where: awaitingAdmin, orderBy: { submittedAt: 'asc' }, take: 5, select: { id: true, publicRef: true, totalAmountInr: true, submittedAt: true, advisor: { select: { fullName: true } }, _count: { select: { items: { where: { active: true } } } } } }),
       this.prisma.client.misRow.count({ where: { matchState: 'UNMATCHED' } }),
       this.prisma.client.misRow.count({ where: { matchState: 'CONFLICT' } }),
     ]);
     return {
       followUps: { count: fuCount, overdue: fuOverdue, items: fu.map((t) => ({ id: t.id, text: t.text, dueAt: t.dueAt.toISOString(), ownerName: t.owner.fullName, kind: t.leadId ? 'LEAD' : 'CALLBACK', leadId: t.leadId })) },
       onboarding: { count: onbCount, items: onb.map((p) => ({ userId: p.user.id, fullName: p.user.fullName, publicRef: p.user.publicRef, submittedAt: p.submittedAt?.toISOString() ?? null })) },
-      payoutApprovals: { count: payCount, items: pay.map((r) => ({ id: r.id, publicRef: r.publicRef, advisorName: r.advisor.fullName, amountInr: Number(r.totalAmountInr), submittedAt: r.submittedAt.toISOString() })) },
+      payoutApprovals: { count: payCount, items: pay.map((r) => ({ id: r.id, publicRef: r.publicRef, advisorName: r.advisor.fullName, amountInr: Number(r.totalAmountInr), cards: r._count.items, submittedAt: r.submittedAt.toISOString() })) },
       misExceptions: { unmatched, conflicts },
       asOf: now.toISOString(),
     };
@@ -256,11 +254,11 @@ export class AdminDashboardsService {
   async telecallers(actor: Actor, q: DashboardQuery) {
     this.assertAdmin(actor);
     const people = q.telecallerId ? await this.prisma.client.user.findMany({ where: { id: q.telecallerId, role: 'TELECALLER' }, select: { id: true, fullName: true, publicRef: true, status: true } }) : await this.users('TELECALLER', q);
-    const rows = [];
-    for (const u of people) {
-      const c = await this.metrics.calling({ telecallerIds: [u.id], advisorIds: [], label: u.fullName }, q);
-      rows.push({ user: u, records: c.records, calls: c.calls, callbacks: c.callbacks, shares: { total: c.shares.total }, outcomes: c.outcomes });
-    }
+    const figures = await this.metrics.callingPerTelecaller(people.map((u) => u.id), q);
+    const rows = people.flatMap((u) => {
+      const c = figures.get(u.id);
+      return c ? [{ user: u, records: c.records, calls: c.calls, callbacks: c.callbacks, shares: { total: c.shares.total }, outcomes: c.outcomes }] : [];
+    });
     return { rows, meta: await this.metrics.meta(q, actor) };
   }
 
@@ -270,9 +268,11 @@ export class AdminDashboardsService {
     const sel = { id: true, fullName: true, publicRef: true, status: true, role: true } as const;
     const team = q.managerId ? [...(await this.hierarchy.teamUserIds(q.managerId)), q.managerId] : null;
     const people = await this.prisma.client.user.findMany({ where: { ...(q.advisorId ? { id: q.advisorId } : team ? { id: { in: team } } : {}), OR: [{ role: 'ADVISOR' }, { role: 'MANAGER', OR: [{ leads: { some: {} } }, { payoutEntitlements: { some: {} } }] }] }, select: sel, orderBy: { fullName: 'asc' } });
+    const figures = await this.metrics.advisorsPerPerson(people.map((u) => u.id), q);
     const rows = [];
     for (const u of people) {
-      const a = await this.metrics.advisors({ telecallerIds: [], advisorIds: [u.id], label: u.fullName }, q);
+      const a = figures.get(u.id);
+      if (!a) continue;
       rows.push({ user: u, leads: a.leads, decision: a.decision, activation: a.activation, payouts: a.payouts });
     }
     return { rows, meta: await this.metrics.meta(q, actor) };
@@ -303,9 +303,11 @@ export class AdminDashboardsService {
       ? await this.prisma.client.payoutRequest.groupBy({ by: ['advisorUserId'], where: { advisorUserId: { in: ids }, state: 'PENDING_APPROVALS', approvals: { none: { approverRole: 'MANAGER' } }, advisor: { role: 'ADVISOR' } }, _count: { _all: true } })
       : [];
     const awaitingMap = new Map(awaiting.map((a) => [a.advisorUserId, a._count._all]));
+    const figures = await this.metrics.advisorsPerPerson(people.map((u) => u.id), q);
     const rows = [];
     for (const u of people) {
-      const a = await this.metrics.advisors({ telecallerIds: [], advisorIds: [u.id], label: u.fullName }, q);
+      const a = figures.get(u.id);
+      if (!a) continue;
       const r = u.reportingAsChild[0];
       rows.push({
         user: { id: u.id, fullName: u.fullName, publicRef: u.publicRef, status: u.status, mobileMasked: maskMobile(u.mobile), joinedAt: u.createdAt.toISOString(), role: u.role },
