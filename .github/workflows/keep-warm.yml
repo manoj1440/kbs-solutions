@@ -5,11 +5,13 @@ on:
   workflow_dispatch:
 
 # F-907: Render's free instance sleeps after 15 min idle (first request then takes ~1 min, which times out web pages and
-# the app's update check). One instance running all month fits the free 750 h. Skips until STAGING_API_URL is set.
+# the app's update check). One instance running all month fits the free 750 h. GitHub starts scheduled runs late (hours
+# apart in December 2026), so this only helps a little: real customers need a paid instance, which never sleeps. Skips until STAGING_API_URL is set.
 jobs:
   ping:
     if: vars.STAGING_API_URL != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 7
     steps:
-      - run: curl -fsS -m 90 "${{ vars.STAGING_API_URL }}/health" | head -c 300
+      # these pings have been answered 429 (December 2026), so retry; without a pipe a failed ping fails the job
+      - run: curl -fsS -m 60 --retry 4 --retry-delay 15 --retry-all-errors "${{ vars.STAGING_API_URL }}/health"
