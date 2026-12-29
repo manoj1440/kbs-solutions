@@ -40,6 +40,7 @@ describe('multi-user working day: calling, leads, bank file, payouts', () => {
     admin = (await loginAs(app, prisma, ADMIN_MOBILE)).accessToken;
     const config: Record<string, unknown> = {
       'network.enforceForTelecallers': false,
+      'mis.asyncRowThreshold': 2000, // apply inside the request, so that two applies really race (as a job only one would run)
       'compliance.callingListConsentConfirmedByCompliance': true,
       'leads.declarations': [{ id: 'D1', version: '1', text: 'I confirm the details are accurate.' }],
     };

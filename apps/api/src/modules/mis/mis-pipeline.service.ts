@@ -10,7 +10,7 @@ import { RequestContextStore } from '../../common/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { ConfigService } from '../config/config.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { PayoutEligibilityService } from '../payouts/eligibility.service';
+import { assertReferenceMovable, PayoutEligibilityService } from '../payouts/eligibility.service';
 
 import { reportDayOf } from './mis-dates';
 
@@ -37,6 +37,22 @@ export function matchRow(refs: RefValue[], linkages: Map<string, string>): { sta
   }
   if (leads.length === 0) return { state: 'UNMATCHED', leadId: null, explanation: `No lead carries ${refs.map((r) => `${r.kind}=${r.value}`).join(' or ')}.` };
   return { state: 'CONFLICT', leadId: null, explanation: `REFERENCE_DISAGREEMENT: ${hits.filter((h) => h.leadId).map((h) => `${h.r.kind}=${h.r.value}`).join(' and ')} point to different leads.` };
+}
+
+interface RowMatch {
+  state: MatchState;
+  leadId: string | null;
+  interestId: string | null;
+  explanation: string;
+}
+
+/** A lead first; A21: no lead carries it → a Telecaller's calling interest may (exact reference only, INV-08). */
+function matchReferences(refs: RefValue[], linkages: Map<string, string>, interests: Map<string, string>): RowMatch {
+  const lead = matchRow(refs, linkages);
+  if (lead.state !== 'UNMATCHED') return { ...lead, interestId: null };
+  const interest = matchRow(refs, interests);
+  if (interest.state === 'UNMATCHED') return { ...lead, interestId: null };
+  return { state: interest.state, leadId: null, interestId: interest.leadId, explanation: interest.explanation.replace(/lead/g, 'calling interest') };
 }
 
 /** F-503 preview + F-504 match/resolve + F-505 apply. `apply()` is the ONLY code path that writes bank status (INV-01). */
@@ -93,21 +109,47 @@ export class MisPipelineService {
     }
     const divergent = new Set<string>();
     for (const [, list] of byRef) if (new Set(list.map((l) => l.sig)).size > 1) list.forEach((l) => divergent.add(l.id));
-    let matched = 0;
-    let done = 0;
-    for (const r of rows) {
-      const refs = (r.referenceValues as unknown as RefValue[]) ?? [];
-      let res: { state: MatchState; leadId: string | null; explanation: string; interestId?: string | null } = divergent.has(r.id) ? { state: 'CONFLICT' as MatchState, leadId: null, explanation: 'DUPLICATE_IN_BATCH_DIVERGENT: the same reference appears on several rows with different status values.' } : matchRow(refs, linkages);
-      // A21: no lead carries it → a Telecaller's calling interest may (exact reference only, INV-08)
-      if (res.state === 'UNMATCHED') {
-        const im = matchRow(refs, interests);
-        if (im.state !== 'UNMATCHED') res = { state: im.state, leadId: null, interestId: im.leadId, explanation: im.explanation.replace(/lead/g, 'calling interest') };
-      }
-      if (res.state === 'MATCHED') matched++;
-      await this.prisma.client.misRow.update({ where: { id: r.id }, data: { matchState: res.state, matchedLeadId: res.leadId, matchedCallingInterestId: res.interestId ?? null, matchExplanation: res.explanation } });
-      await onProgress?.('match', ++done, rows.length);
+    const results = rows.map((r) => ({ id: r.id, ...(divergent.has(r.id) ? { state: 'CONFLICT' as MatchState, leadId: null, interestId: null, explanation: 'DUPLICATE_IN_BATCH_DIVERGENT: the same reference appears on several rows with different status values.' } : matchReferences((r.referenceValues as unknown as RefValue[]) ?? [], linkages, interests)) }));
+    await this.saveMatches(results, (done) => onProgress?.('match', done, rows.length));
+    return { rows: rows.length, matched: results.filter((r) => r.state === 'MATCHED').length };
+  }
+
+  /** One statement per 500 rows: one per row takes minutes for a full sheet when the database is in another region. */
+  private async saveMatches(results: (RowMatch & { id: string })[], onSaved?: (done: number) => Promise<void> | void) {
+    for (let i = 0; i < results.length; i += 500) {
+      const part = results.slice(i, i + 500);
+      await this.prisma.client.$executeRaw`
+        UPDATE "MisRow" r
+        SET "matchState" = v.state::"MisRowMatchState", "matchedLeadId" = v.lead, "matchedCallingInterestId" = v.interest, "matchExplanation" = v.why
+        FROM unnest(${part.map((r) => r.id)}::text[], ${part.map((r) => r.state)}::text[], ${part.map((r) => r.leadId)}::text[], ${part.map((r) => r.interestId)}::text[], ${part.map((r) => r.explanation)}::text[]) AS v(id, state, lead, interest, why)
+        WHERE r.id = v.id AND r."appliedAt" IS NULL`;
+      await onSaved?.(i + part.length);
     }
-    return { rows: rows.length, matched };
+  }
+
+  /**
+   * F-830: a reference typed after its sheet was applied. The row stayed UNMATCHED and nothing looked at it again, so the lead
+   * never got its status or payout. The next apply for the bank matches those rows first, oldest report first. It is tied to the
+   * Admin's apply and not to saving the reference, or an Advisor could try out numbers and see at once which ones the bank knows.
+   */
+  private async applyLateReferences(actor: Actor, bankId: string, currentBatchId: string) {
+    const [newLinkages, newInterests] = await Promise.all([
+      this.prisma.client.bankApplicationLinkage.count({ where: { bankId, supersededAt: null, verificationStatus: 'UNVERIFIED' } }),
+      this.prisma.client.callingInterest.count({ where: { bankReferenceBankId: bankId, bankReferenceValue: { not: null }, bankReferenceVerified: false } }),
+    ]);
+    const batches = (await this.prisma.client.misImportBatch.findMany({ where: { bankId, stage: 'APPLIED', id: { not: currentBatchId }, rows: { some: { appliedAt: null, matchState: { in: ['UNMATCHED', 'MATCHED'] } } } }, select: { id: true, reportDate: true, uploadedAt: true } }))
+      .sort((a, b) => reportDayOf(a).localeCompare(reportDayOf(b)) || a.uploadedAt.getTime() - b.uploadedAt.getTime());
+    if (!batches.length) return;
+    const [linkages, interests] = await Promise.all([this.linkageMap(bankId), this.interestMap(bankId)]);
+    for (const b of batches) {
+      if (newLinkages || newInterests) {
+        const rows = await this.prisma.client.misRow.findMany({ where: { batchId: b.id, matchState: 'UNMATCHED', appliedAt: null }, select: { id: true, referenceValues: true } });
+        await this.saveMatches(rows.map((r) => ({ id: r.id, ...matchReferences((r.referenceValues as unknown as RefValue[]) ?? [], linkages, interests) })).filter((r) => r.state !== 'UNMATCHED'));
+      }
+      // also rows matched by an earlier run that stopped before applying them
+      const ready = await this.prisma.client.misRow.findMany({ where: { batchId: b.id, matchState: 'MATCHED', appliedAt: null }, select: { id: true } });
+      if (ready.length) await this.apply(actor, b.id, { onlyRowIds: ready.map((r) => r.id) });
+    }
   }
 
   /** F-503: dry-run match + anomaly report; never returns PII unmasked. */
@@ -180,6 +222,9 @@ export class MisPipelineService {
       if (!ref) throw new AppError('VALIDATION_FAILED', `This row has no ${body.referenceKind} reference.`);
       const clash = await this.prisma.client.bankApplicationLinkage.findUnique({ where: { bankId_referenceKind_referenceValue: { bankId: row.batch.bankId, referenceKind: ref.kind, referenceValue: ref.value } } });
       if (clash && clash.leadId !== lead.id && !clash.supersededAt) throw new AppError('CONFLICT', 'That reference is already linked to another lead; supersede it there first.');
+      if (clash && clash.leadId !== lead.id) await assertReferenceMovable(this.prisma.client, clash.leadId, clash);
+      const replaced = await this.prisma.client.bankApplicationLinkage.findFirst({ where: { leadId: lead.id, referenceKind: ref.kind, supersededAt: null, referenceValue: { not: ref.value } }, select: { verificationStatus: true } });
+      if (replaced) await assertReferenceMovable(this.prisma.client, lead.id, replaced);
       await this.prisma.client.$transaction(async (tx) => {
         if (clash) await tx.bankApplicationLinkage.delete({ where: { id: clash.id } });
         await tx.bankApplicationLinkage.updateMany({ where: { leadId: lead.id, referenceKind: ref.kind, supersededAt: null }, data: { supersededAt: new Date() } });
@@ -209,6 +254,7 @@ export class MisPipelineService {
     if (!opts.onlyRowIds && !(APPLY_STAGES as readonly string[]).includes(batch.stage)) throw new AppError('MIS_BATCH_STAGE_INVALID', `Batch is ${batch.stage}.`);
     if (!opts.onlyRowIds && batch.stage !== 'APPLYING') await this.match(batchId, opts.onProgress);
     await this.prisma.client.misImportBatch.update({ where: { id: batchId }, data: opts.onlyRowIds ? {} : { stage: 'APPLYING', error: null } });
+    if (!opts.onlyRowIds) await this.applyLateReferences(actor, batch.bankId, batchId);
     const blankTokens = this.blankTokens();
     const matchedRows = await this.prisma.client.misRow.findMany({ where: { batchId, matchState: 'MATCHED', appliedAt: null, ...(opts.onlyRowIds ? { id: { in: opts.onlyRowIds } } : {}) }, orderBy: { sourceRowNumber: 'asc' } });
     const rows = matchedRows.filter((r) => r.matchedLeadId);

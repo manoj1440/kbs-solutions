@@ -91,6 +91,9 @@ export class MisImportService {
     if (profile.status !== 'APPROVED') throw new AppError('MIS_PROFILE_NOT_APPROVED', 'The MIS profile for this bank is not approved yet.');
     const { file, checksum, sheets, sheet } = await this.load(body.fileId, body.sheetName ?? profile.sheetSelector);
     const existing = await this.prisma.client.misImportBatch.findUnique({ where: { bankId_checksum: { bankId: body.bankId, checksum } } });
+    // a part-applied batch is continued, never parsed again: its applied rows are the record of what was written
+    const partApplied = existing?.stage === 'FAILED' && (await this.prisma.client.misRow.count({ where: { batchId: existing.id, appliedAt: { not: null } } })) > 0;
+    if (existing && partApplied) return { ...(await this.get(existing.id)), duplicateOf: existing.publicRef };
     if (existing && ['PARSED', 'MAPPED', 'PREVIEWED', 'APPLYING', 'APPLIED'].includes(existing.stage)) return { ...(await this.get(existing.id)), duplicateOf: existing.publicRef };
     // header validation: reference + status headers must be present; a pincode sheet or calling list fails here
     const check = resolveHeaders(profile, sheet.headers);

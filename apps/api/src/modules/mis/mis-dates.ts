@@ -5,6 +5,9 @@
  */
 const TZ_OFFSET_MIN: Record<string, number> = { 'Asia/Kolkata': 330, UTC: 0 };
 
+/** `wall` carries the clock time as written, in UTC fields; returns the real moment in the profile's timezone. */
+const fromWallClock = (wall: Date, tz: string) => new Date(wall.getTime() - (TZ_OFFSET_MIN[tz] ?? 330) * 60_000);
+
 function build(parts: Record<string, number>, tz: string): Date | null {
   const y = parts.yyyy ?? parts.yy;
   const M = parts.MM;
@@ -13,9 +16,10 @@ function build(parts: Record<string, number>, tz: string): Date | null {
   const H = parts.HH ?? 0;
   const m = parts.mm ?? 0;
   const s = parts.ss ?? 0;
-  const ms = Date.UTC(y < 100 ? 2000 + y : y, M - 1, d, H, m, s) - (TZ_OFFSET_MIN[tz] ?? 330) * 60_000;
-  const out = new Date(ms);
-  return Number.isNaN(out.getTime()) ? null : out;
+  const wall = new Date(Date.UTC(y < 100 ? 2000 + y : y, M - 1, d, H, m, s));
+  // Date.UTC rolls 29/02/2027 or month 29 over into another date; a date that does not exist is not a date
+  if (H > 23 || m > 59 || s > 59 || wall.getUTCMonth() !== M - 1 || wall.getUTCDate() !== d) return null;
+  return fromWallClock(wall, tz);
 }
 
 const TOKEN = /yyyy|yy|MMM|MM|dd|HH|hh|mm|ss|a/g;
@@ -54,8 +58,8 @@ export function parseBankDate(text: string | null | undefined, formats: string[]
   if (!text) return null;
   const t = text.trim();
   if (!t) return null;
-  // ISO from exceljs date cells
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(t)) return new Date(t);
+  // exceljs date cells: Excel stores no timezone, so the "Z" is the written clock time, not UTC
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(t)) return Number.isNaN(Date.parse(t)) ? null : fromWallClock(new Date(t), tz);
   for (const f of formats) {
     const d = tryFormat(t, f, tz);
     if (d) return d;

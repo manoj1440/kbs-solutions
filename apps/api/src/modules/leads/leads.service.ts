@@ -18,6 +18,7 @@ import { CatalogueService } from '../catalogue/catalogue.service';
 import { DEFAULT_BANK_CODE } from '../catalogue/default-bank';
 import { ConfigService } from '../config/config.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { assertReferenceMovable } from '../payouts/eligibility.service';
 import { PayoutRequestsService } from '../payouts/payout-requests.service';
 import { HierarchyService } from '../users/hierarchy.service';
 
@@ -580,16 +581,21 @@ export class LeadsService {
     const current = l.linkages[0] ?? null;
     if (current && current.verificationStatus === 'VERIFIED_BY_MIS_MATCH' && actor.role !== 'ADMIN') throw new AppError('CONFLICT', 'This reference was verified by the bank and can only be changed by the Admin review flow.');
     const clash = await this.prisma.client.bankApplicationLinkage.findUnique({ where: { bankId_referenceKind_referenceValue: { bankId: l.bankId, referenceKind: body.referenceKind, referenceValue: value } } });
-    if (clash && clash.leadId !== id) throw new AppError('CONFLICT', 'This reference is already linked to another lead; contact Admin.');
+    const taken = () => new AppError('CONFLICT', 'This reference is already linked to another lead; contact Admin.');
+    // F-830: a number another lead gave up before the bank confirmed it was a typing mistake there, so it is free again
+    if (clash && clash.leadId !== id && (!clash.supersededAt || clash.verificationStatus === 'VERIFIED_BY_MIS_MATCH')) throw taken();
     // A21: a Telecaller's calling interest may already carry this reference — one bank application belongs to one record
-    if (await this.prisma.client.callingInterest.count({ where: { bankReferenceBankId: l.bankId, bankReferenceKind: body.referenceKind, bankReferenceValue: value } })) throw new AppError('CONFLICT', 'This reference is already linked to another lead; contact Admin.');
+    if (await this.prisma.client.callingInterest.count({ where: { bankReferenceBankId: l.bankId, bankReferenceKind: body.referenceKind, bankReferenceValue: value } })) throw taken();
     if (clash && clash.leadId === id && !clash.supersededAt) return this.detail(actor, id);
+    if (current) await assertReferenceMovable(this.prisma.client, id, current);
     const row = await this.prisma.client.$transaction(async (tx) => {
       if (current) await tx.bankApplicationLinkage.update({ where: { id: current.id }, data: { supersededAt: new Date() } });
-      if (clash) await tx.bankApplicationLinkage.delete({ where: { id: clash.id } }); // same lead re-entering a superseded value: reuse the unique slot
+      if (clash) await tx.bankApplicationLinkage.deleteMany({ where: { id: clash.id, supersededAt: { not: null } } }); // a superseded value: reuse its unique slot
       return tx.bankApplicationLinkage.create({ data: { leadId: id, bankId: l.bankId, referenceKind: body.referenceKind, referenceValue: value, source: actor.role === 'ADMIN' ? 'ADMIN_ENTERED' : 'ADVISOR_ENTERED', verificationStatus: 'UNVERIFIED', enteredByUserId: actor.userId } });
+    }).catch((e: unknown) => {
+      throw (e as { code?: string }).code === 'P2002' ? taken() : e; // two people saved the same number at once
     });
-    RequestContextStore.audit({ entityId: row.id, before: current ? { value: current.referenceValue } : undefined, after: { leadId: id, kind: body.referenceKind, value } });
+    RequestContextStore.audit({ entityId: row.id, before: current ? { value: current.referenceValue } : undefined, after: { leadId: id, kind: body.referenceKind, value, ...(clash && clash.leadId !== id ? { freedFromLeadId: clash.leadId } : {}) } });
     return this.detail(actor, id);
   }
 }

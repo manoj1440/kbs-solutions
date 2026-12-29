@@ -32,6 +32,15 @@ export async function raiseCorrectionAfterPayment(tx: Tx, c: { id: string; batch
 }
 
 /**
+ * F-830: a reference the bank confirmed carries a payout with it. Moving it to another lead would leave the first lead's payout
+ * open and create a second one for the same bank card, so it is refused while that payout exists.
+ */
+export async function assertReferenceMovable(db: Pick<Tx, 'payoutEntitlement'>, leadId: string, linkage: { verificationStatus: string }) {
+  if (linkage.verificationStatus !== 'VERIFIED_BY_MIS_MATCH') return;
+  if (await db.payoutEntitlement.count({ where: { leadId, state: { not: 'VOID' } } })) throw new AppError('CONFLICT', 'The bank confirmed this reference and a payout already exists for that lead, so the reference cannot be moved.');
+}
+
+/**
  * F-602 — the ONLY creator of `PayoutEntitlement` (ADR-008, INV-05/INV-06). Rate-free since the payout redesign (user
  * decision): when the bank MIS reports the card **activated** for a Lead-backed application, the lead becomes claimable
  * once (no amount, no rule). Admin prices the payout request; the Advisor never sees a per-card rate. A later MIS row that
@@ -69,7 +78,7 @@ export class PayoutEligibilityService {
     let ent = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId, kind: 'OWN' }, orderBy: { createdAt: 'asc' } });
     if (ent) {
       // a correction that reports it active again re-opens a reviewed entitlement; any other state stays as it is
-      if (ent.state === 'UNDER_REVIEW') await this.reopen(ent.id, batchId, value);
+      if (ent.state === 'UNDER_REVIEW' || ent.state === 'PAID') await this.reopen(ent.id, batchId, value);
     } else {
       const parent = (await this.hierarchy.currentParentId(lead.advisorUserId)) ?? (await this.hierarchy.adminUserId());
       ent = await this.createOnce({ leadId, advisorUserId: lead.advisorUserId, reportingParentSnapshot: parent, bankId: lead.bankId, cardId: lead.cardId, eventKey: `lead:${leadId}:activation`, evidenceBatchId: batchId, evidenceMisRowId: misRow?.id ?? null, triggerFieldValue: value }, `Card activated: cardActivationStatus = "${value}"`);
@@ -118,6 +127,13 @@ export class PayoutEligibilityService {
   /** An entitlement the bank put under review is active again: back into its request if it is still an item of one. */
   private async reopen(entitlementId: string, batchId: string, value: string) {
     await this.withCard(entitlementId, async (tx, card) => {
+      if (card.state === 'PAID') {
+        // F-830: note the recovery, or a second bank reversal looks like a repeat of the first and raises nothing.
+        // The text must not start with "Correction after payment": F-606 lists exceptions by that prefix.
+        const last = await tx.payoutEntitlementEvent.findFirst({ where: { entitlementId, fromState: 'PAID', toState: 'PAID' }, orderBy: { at: 'desc' } });
+        if (last?.reason?.startsWith('Correction after payment')) await this.setState(tx, card, 'PAID', `Bank again reports card activation "${value}"`, batchId);
+        return;
+      }
       if (card.state !== 'UNDER_REVIEW') return;
       // still an active item of a request → back to RESERVED, or that request could never be approved or paid
       const inRequest = await tx.payoutRequestItem.findFirst({ where: { entitlementId, active: true }, select: { id: true } });
@@ -138,7 +154,7 @@ export class PayoutEligibilityService {
     };
     const existing = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId: lead.id, kind: 'REFERRAL' } });
     if (existing) {
-      if (existing.state === 'UNDER_REVIEW') await this.reopen(existing.id, batchId, value);
+      if (existing.state === 'UNDER_REVIEW' || existing.state === 'PAID') await this.reopen(existing.id, batchId, value);
       if (existing.evidenceBatchId === batchId) await notify(existing);
       return null;
     }

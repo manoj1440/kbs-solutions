@@ -70,7 +70,7 @@ export class InterestsService {
     const bankId = i.card.bankId;
     const [otherInterest, lead] = await Promise.all([
       this.prisma.client.callingInterest.count({ where: { bankReferenceBankId: bankId, bankReferenceKind: body.referenceKind, bankReferenceValue: value, id: { not: id } } }),
-      this.prisma.client.bankApplicationLinkage.count({ where: { bankId, referenceKind: body.referenceKind, referenceValue: value } }),
+      this.prisma.client.bankApplicationLinkage.count({ where: { bankId, referenceKind: body.referenceKind, referenceValue: value, OR: [{ supersededAt: null }, { verificationStatus: 'VERIFIED_BY_MIS_MATCH' }] } }),
     ]);
     if (otherInterest || lead) throw new AppError('CONFLICT', 'This reference is already linked to another customer; contact Admin.');
     await this.prisma.client.callingInterest.update({ where: { id }, data: { bankReferenceBankId: bankId, bankReferenceKind: body.referenceKind, bankReferenceValue: value, bankReferenceAt: new Date(), bankReferenceVerified: false } });
