@@ -1,0 +1,51 @@
+# F-830 Whole-system audit before real customers
+
+- **Status:** IN REVIEW
+- **Module:** Cross-cutting (API, web, app, database, jobs, CI)
+- **Depends on:** F-908
+
+## Request
+
+The owner asked on 2026-12-29 for one more audit of the complete system, so that production has no surprises. Load assumed: about 150 staff, 50,000 calling customers, 10,000 leads.
+
+## Rules added
+
+**Bank references and payouts**
+- A reference typed after its bank sheet was applied is matched on the next apply of that bank, oldest report first. Saving a reference alone shows nothing, so nobody can test-guess bank numbers.
+- A replaced reference the bank never confirmed is free for another lead. The audit log keeps `freedFromLeadId`.
+- A confirmed reference cannot leave a lead that has a payout that is not void. One bank card is paid once.
+- After payment, each new bank reversal raises "Correction after payment". A repeated one does not.
+- Uploading the file of a part-applied FAILED batch again returns that batch.
+- Excel date cells are read as Indian time; a date that does not exist is left empty.
+- `mis.asyncRowThreshold` is 25 (was 2000): larger sheets run in the background, away from the proxy's time limit.
+
+**Calling**
+- A do-not-contact list is saved whole or fails. An outcome and its do-not-contact entry are saved together.
+- Two customer lists confirmed at the same moment accept a shared customer once.
+- Moving an Advisor whose own Advisors have leads needs the Admin.
+- The app asks for a call's state every 5 seconds (was 2).
+
+**Lost replies (web and app)**
+- One idempotency key per unsaved content (`createKeyKeeper`), so pressing the button again after a lost reply does not repeat the call, lead, card, setting or payment.
+- A failed sign-out says so and keeps the person signed in.
+
+**Server**
+- Token rotation is one transaction. The 30-second rule of ADR-015 is unchanged.
+- Scheduled jobs are registered at start and every 5 minutes, because the free Redis can lose them.
+- Names and mobiles typed in a search are redacted in request logs.
+- Telecaller and Advisor reports use one read per figure for the whole group, not several per person.
+- Patched versions of body-parser, multer, zod and Next.
+
+## Left open
+
+- Exotel: state of a call Exotel does not know, matching by custom field, and stale calls. Needs real calls; Exotel refused KBS's login (401) on 2026-12-19.
+- No retry when a recording download fails; the provider's id is kept.
+- No screen to undo a wrongly matched reference once it has a payout.
+- A lifted do-not-contact entry leaves the customer hidden from the calling queue.
+- The Managers report still reads the figures of each Manager separately.
+- `JWT_REFRESH_SECRET` is required by the environment check but not used.
+- Owner decisions and providers: runbook 08 and `pnpm release:check`.
+
+## Checks
+
+- API e2e 254, web e2e 126 passed and 2 skipped; unit, database, type and lint checks pass.

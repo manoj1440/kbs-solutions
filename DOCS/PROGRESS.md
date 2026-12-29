@@ -2,7 +2,16 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-22, session 37)
+## Current state (as of 2026-12-29, session 38)
+
+- **Session 38 (F-830, owner request): the whole system audited again and the confirmed faults fixed.** Rules and what is left open: `DOCS/features/F-830-system-audit.md`.
+  - **Money:** late, mistyped and doubled bank references now end in the right payout, once; every new bank reversal after payment is reported.
+  - **Data:** do-not-contact lists, customer lists and outcomes are saved whole or not at all, also when two people act at once.
+  - **Web and app:** a lost reply no longer repeats a call, lead, card or payment, blanks a form or pretends to sign out.
+  - **Speed:** Telecaller and Advisor reports read the database once for the group; bank sheets above 25 rows run in the background.
+  - **Tests:** API e2e 254, web e2e 126 passed and 2 skipped; unit, database, type and lint checks pass.
+  - **Once, cause not proven:** in one run the first request of `audit-dashboard` got a 404 while packages were being rebuilt in parallel. The same quarter passed twice afterwards.
+  - **Owner:** the blockers for real customers are in runbook 08 and `pnpm release:check`.
 
 - **Session 37, new Business overview (F-829, owner request): a simpler Admin home.** Design plan and rules: `DOCS/features/F-829-business-overview-redesign.md`.
   - **Page:** one message with one button, then payout, leads and calls, the leads chart, what waits for action, calling, all time and recent leads. Every figure appears once.

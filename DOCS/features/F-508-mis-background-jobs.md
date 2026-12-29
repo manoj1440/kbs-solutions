@@ -5,7 +5,7 @@
 - Origin: F-905 perf baseline — a 100k-row batch took ~1m50s to preview and ~1m47s to apply inside one HTTP request (`DOCS/perf/01-baseline-results.md`). User chose to move it to a background job (session 8).
 
 ## Detailed requirements
-1. Batches with more than `mis.asyncRowThreshold` rows (default 2000) run preview and apply as a background job; smaller batches keep the synchronous response (same result shape as before).
+1. Batches with more than `mis.asyncRowThreshold` rows (default 25; 2000 until F-830) run preview and apply as a background job; smaller batches keep the synchronous response (same result shape as before).
 2. Dispatch: `JOBS_DISPATCH=queue` enqueues on the BullMQ `mis-import` queue (processed by worker mode); `local` runs the job detached in the API process (dev/test). Default: `queue` in production, `local` otherwise.
 3. One job per batch at a time: triggering again while QUEUED/RUNNING returns the current job (no duplicate work); a RUNNING job whose heartbeat is older than 10 minutes counts as stale and may be re-triggered. Apply stays resumable through row-level `appliedAt` (MIS-08: re-processing writes no new history).
 4. Stage validation happens before queueing (an invalid stage is refused immediately).
