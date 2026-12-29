@@ -1,6 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
+import { CryptoService } from '../src/common/crypto/crypto.service';
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
 import { AccessPolicyService } from '../src/modules/access-policy/access-policy.service';
 import { ConfigService } from '../src/modules/config/config.service';
@@ -85,6 +86,21 @@ describe('core foundation (F-101…F-111)', () => {
       const retry = await refresh(s.refreshToken).expect(201); // same token again, moments later
       await refresh(retry.body.data.refreshToken).expect(201); // the sibling chain keeps working
       expect(await prisma.auditLog.count({ where: { action: 'auth.refresh.grace' } })).toBe(gracesBefore + 1);
+    });
+
+    it('F-830: a server failure in the middle of a refresh leaves the token usable; the person is not signed out', async () => {
+      const refresh = (token: string) => request(app.getHttpServer()).post('/api/v1/auth/refresh').send({ refreshToken: token });
+      const s = await loginAs(app, prisma, ADMIN_MOBILE);
+      const broken = jest.spyOn(app.get(CryptoService), 'randomToken').mockImplementationOnce(() => {
+        throw new Error('database gone');
+      });
+      await refresh(s.refreshToken).expect(500);
+      broken.mockRestore();
+      const session = await prisma.session.findFirstOrThrow({ where: { userId: s.user.id }, orderBy: { createdAt: 'desc' }, include: { refreshTokens: true } });
+      expect(session.revokedAt).toBeNull();
+      expect(session.refreshTokens.map((t) => t.usedAt)).toEqual([null]);
+      const next = await refresh(s.refreshToken).expect(201);
+      await refresh(next.body.data.refreshToken).expect(201);
     });
 
     it('ADR-015: the retry window is 30 s — an older reuse still revokes', async () => {
