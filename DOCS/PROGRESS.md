@@ -9,7 +9,9 @@
   - **Data:** do-not-contact lists, customer lists and outcomes are saved whole or not at all, also when two people act at once.
   - **Web and app:** a lost reply no longer repeats a call, lead, card or payment, blanks a form or pretends to sign out.
   - **Speed:** Telecaller and Advisor reports read the database once for the group; bank sheets above 25 rows run in the background.
-  - **Tests:** API e2e 254, web e2e 126 passed and 2 skipped; unit, database, type and lint checks pass.
+  - **Tests:** API e2e 254, web e2e 132 passed and 2 skipped; unit, database, type and lint checks pass.
+  - **Live check:** a 30-row bank sheet ran in the background and moved one lead without touching its paid payouts. It showed two web faults, now fixed: the upload page stuck on "Updating leads", and a page with an ended session asking for a token every minute.
+  - **By 2027-01-12:** the app download link expires; build again or host the file.
   - **Once, cause not proven:** in one run the first request of `audit-dashboard` got a 404 while packages were being rebuilt in parallel. The same quarter passed twice afterwards.
   - **Owner:** the blockers for real customers are in runbook 08 and `pnpm release:check`.
 

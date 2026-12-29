@@ -28,6 +28,7 @@ The owner asked on 2026-12-29 for one more audit of the complete system, so that
 **Lost replies (web and app)**
 - One idempotency key per unsaved content (`createKeyKeeper`), so pressing the button again after a lost reply does not repeat the call, lead, card, setting or payment.
 - A failed sign-out says so and keeps the person signed in.
+- Once the server has refused a web session, the open page does not ask for a new token again until the person comes back to the tab. Every refresh in the web goes through `refreshOnce` in `client-api.ts`.
 
 **Server**
 - Token rotation is one transaction. The 30-second rule of ADR-015 is unchanged.
@@ -44,8 +45,12 @@ The owner asked on 2026-12-29 for one more audit of the complete system, so that
 - A lifted do-not-contact entry leaves the customer hidden from the calling queue.
 - The Managers report still reads the figures of each Manager separately.
 - `JWT_REFRESH_SECRET` is required by the environment check but not used.
+- What first ended the two Admin sessions of 2026-12-19 is not proven. The audit log shows only that an old token was used.
+- The app download link in the settings expires on 2027-01-12 (build 0.3.0 (18)). It needs a new build or a permanent home before then.
 - Owner decisions and providers: runbook 08 and `pnpm release:check`.
 
 ## Checks
 
-- API e2e 254, web e2e 126 passed and 2 skipped; unit, database, type and lint checks pass.
+- API e2e 254, web e2e 132 passed and 2 skipped; unit, database, type and lint checks pass.
+- Live, 2026-12-29: a dummy 30-row bank sheet ran in the background in 5 seconds. One lead moved to "Card Delivered", 29 rows had no KBS lead, and the lead's two paid payouts stayed as they were.
+- Two faults were found by that live check and fixed, each with a browser test that failed first: the upload page kept saying "Updating leads" after the job had finished, and a page left open after its session ended asked for a new token every minute (163 `auth.refresh.reuse` audit entries from 3 sessions).
