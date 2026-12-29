@@ -133,20 +133,27 @@ export class MisPipelineService {
    * Admin's apply and not to saving the reference, or an Advisor could try out numbers and see at once which ones the bank knows.
    */
   private async applyLateReferences(actor: Actor, bankId: string, currentBatchId: string) {
-    const [newLinkages, newInterests] = await Promise.all([
-      this.prisma.client.bankApplicationLinkage.count({ where: { bankId, supersededAt: null, verificationStatus: 'UNVERIFIED' } }),
-      this.prisma.client.callingInterest.count({ where: { bankReferenceBankId: bankId, bankReferenceValue: { not: null }, bankReferenceVerified: false } }),
+    const [linkages, interests, newLinkages, newInterests] = await Promise.all([
+      this.linkageMap(bankId),
+      this.interestMap(bankId),
+      this.prisma.client.bankApplicationLinkage.findMany({ where: { bankId, supersededAt: null, verificationStatus: 'UNVERIFIED' }, select: { referenceValue: true } }),
+      this.prisma.client.callingInterest.findMany({ where: { bankReferenceBankId: bankId, bankReferenceValue: { not: null }, bankReferenceVerified: false }, select: { bankReferenceValue: true } }),
     ]);
-    const batches = (await this.prisma.client.misImportBatch.findMany({ where: { bankId, stage: 'APPLIED', id: { not: currentBatchId }, rows: { some: { appliedAt: null, matchState: { in: ['UNMATCHED', 'MATCHED'] } } } }, select: { id: true, reportDate: true, uploadedAt: true } }))
+    // start from the few unconfirmed references: a bank's sheets hold far more rows than KBS has leads
+    const values = [...new Set([...newLinkages.map((l) => l.referenceValue), ...newInterests.flatMap((i) => i.bankReferenceValue ?? [])])];
+    if (values.length) {
+      const late = await this.prisma.client.$queryRaw<{ id: string; referenceValues: RefValue[] }[]>`
+        SELECT r.id, r."referenceValues"
+        FROM "MisRow" r JOIN "MisImportBatch" b ON b.id = r."batchId"
+        WHERE b."bankId" = ${bankId} AND b.stage = 'APPLIED' AND b.id <> ${currentBatchId}
+          AND r."matchState" = 'UNMATCHED' AND r."appliedAt" IS NULL AND jsonb_typeof(r."referenceValues") = 'array'
+          AND EXISTS (SELECT 1 FROM jsonb_array_elements(r."referenceValues") e WHERE e->>'value' = ANY(${values}::text[]))`;
+      await this.saveMatches(late.map((r) => ({ id: r.id, ...matchReferences(r.referenceValues, linkages, interests) })).filter((r) => r.state !== 'UNMATCHED'));
+    }
+    // also rows matched by an earlier run that stopped before applying them
+    const batches = (await this.prisma.client.misImportBatch.findMany({ where: { bankId, stage: 'APPLIED', id: { not: currentBatchId }, rows: { some: { appliedAt: null, matchState: 'MATCHED' } } }, select: { id: true, reportDate: true, uploadedAt: true } }))
       .sort((a, b) => reportDayOf(a).localeCompare(reportDayOf(b)) || a.uploadedAt.getTime() - b.uploadedAt.getTime());
-    if (!batches.length) return;
-    const [linkages, interests] = await Promise.all([this.linkageMap(bankId), this.interestMap(bankId)]);
     for (const b of batches) {
-      if (newLinkages || newInterests) {
-        const rows = await this.prisma.client.misRow.findMany({ where: { batchId: b.id, matchState: 'UNMATCHED', appliedAt: null }, select: { id: true, referenceValues: true } });
-        await this.saveMatches(rows.map((r) => ({ id: r.id, ...matchReferences((r.referenceValues as unknown as RefValue[]) ?? [], linkages, interests) })).filter((r) => r.state !== 'UNMATCHED'));
-      }
-      // also rows matched by an earlier run that stopped before applying them
       const ready = await this.prisma.client.misRow.findMany({ where: { batchId: b.id, matchState: 'MATCHED', appliedAt: null }, select: { id: true } });
       if (ready.length) await this.apply(actor, b.id, { onlyRowIds: ready.map((r) => r.id) });
     }
