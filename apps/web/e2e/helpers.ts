@@ -28,7 +28,7 @@ export async function login(page: Page, mobile: string) {
   await page.locator('input').first().fill(mobile);
   await page.getByRole('button', { name: /otp/i }).click();
   await page.getByLabel('Digit 1').waitFor();
-  for (let i = 1; i <= 6; i++) await page.getByLabel(`Digit ${i}`).fill('0');
+  await page.getByLabel('Digit 1').fill('000000'); // in one go: box by box races with the form moving the focus
   await page.getByRole('button', { name: /verify|log in|continue/i }).click().catch(() => undefined); // form may auto-submit
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 20_000 });
 }

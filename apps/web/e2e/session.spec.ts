@@ -45,7 +45,7 @@ test.describe('web session continuity', () => {
     await page.locator('input').first().fill(mobile);
     await page.getByRole('button', { name: /otp/i }).click();
     await page.getByLabel('Digit 1').waitFor();
-    for (let i = 1; i <= 6; i++) await page.getByLabel(`Digit ${i}`).fill('0');
+    await page.getByLabel('Digit 1').fill('000000'); // in one go: box by box races with the form moving the focus
     await page.getByRole('button', { name: /verify|log in|continue/i }).click().catch(() => undefined);
     await expect(page).toHaveURL(/\/manager\/leads$/);
   });
@@ -56,8 +56,55 @@ test.describe('web session continuity', () => {
     await page.locator('input').first().fill(ADMIN);
     await page.getByRole('button', { name: /otp/i }).click();
     await page.getByLabel('Digit 1').waitFor();
-    for (let i = 1; i <= 6; i++) await page.getByLabel(`Digit ${i}`).fill('0');
+    await page.getByLabel('Digit 1').fill('000000'); // in one go: box by box races with the form moving the focus
     await page.getByRole('button', { name: /verify|log in|continue/i }).click().catch(() => undefined);
     await expect(page).toHaveURL(/localhost:\d+\/admin$/);
   });
+});
+
+test('a wrong code before the right one does not stop the session from being renewed later', async ({ page }) => {
+  await page.clock.install();
+  clearOtp(ADMIN);
+  await page.goto('/login');
+  await page.locator('input').first().fill(ADMIN);
+  await page.getByRole('button', { name: /otp/i }).click();
+  await page.getByLabel('Digit 1').waitFor();
+  const enter = async (digit: string) => {
+    const answer = page.waitForResponse('**/auth/otp/verify');
+    await page.getByLabel('Digit 1').fill(digit.repeat(6)); // like a paste: the form spreads it over the boxes
+    await page.getByRole('button', { name: /verify|log in|continue/i }).click();
+    return (await answer).status();
+  };
+  expect(await enter('9')).toBeGreaterThanOrEqual(400);
+  await expect(page.locator('p[role="alert"]')).toBeVisible();
+  await expect(page.getByRole('button', { name: /verify|log in|continue/i })).toBeEnabled();
+  const workspace = page.waitForResponse('**/notifications/unread-count');
+  expect(await enter('0')).toBe(201);
+  await workspace; // it runs its timers from here
+  const renewed = page.waitForResponse('**/api/v1/auth/refresh');
+  await page.clock.runFor(14 * 60_000);
+  expect((await renewed).status()).toBe(201);
+});
+
+/** Found on live 2026-12-29: an Admin page left open after its session ended asked for a new token every minute for two days. */
+test('a session that ended is asked for once, not every minute; coming back to the tab asks again', async ({ page }) => {
+  await page.clock.install();
+  await login(page, ADMIN);
+  const first = page.waitForResponse((r) => r.url().endsWith('/notifications/unread-count') && page.url().endsWith('/admin/account'));
+  await page.goto('/admin/account');
+  await first; // the page runs its timers from here
+  let asked = 0;
+  await page.route('**/api/v1/auth/refresh', (r) => {
+    asked += 1;
+    return r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AUTH_SESSION_REVOKED', message: 'Session expired.' } }) });
+  });
+  await page.route('**/api/v1/notifications/unread-count', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'AUTH_REQUIRED', message: 'Please log in.' } }) }));
+  for (let minute = 0; minute < 30; minute++) {
+    const poll = page.waitForResponse('**/notifications/unread-count');
+    await page.clock.runFor(60_000);
+    await poll;
+  }
+  expect(asked).toBe(1);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => asked).toBe(2);
 });

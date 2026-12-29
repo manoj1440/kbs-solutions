@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
+import { askAgain, refreshOnce } from '@/lib/client-api';
 
 /**
  * F-804: keeps an open web workspace signed in. Renews the session two minutes before the access cookie lapses and
@@ -11,19 +11,14 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
  */
 export function SessionKeepAlive({ accessExpiresInSec }: { accessExpiresInSec: number }) {
   useEffect(() => {
+    askAgain(); // a workspace opens only with a live session: forget a refusal from the login page
     const everyMs = Math.max(60, accessExpiresInSec - 120) * 1000;
     let last = Date.now();
-    let busy = false;
     const refresh = async () => {
-      if (busy) return;
-      busy = true;
       try {
-        const r = await fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' });
-        if (r.ok) last = Date.now();
+        if (await refreshOnce()) last = Date.now();
       } catch {
         /* offline: try again on the next tick or focus */
-      } finally {
-        busy = false;
       }
     };
     const timer = setInterval(() => void refresh(), everyMs);
