@@ -76,6 +76,16 @@ is pinned to `console` in that file: change that line to `msg91` (commit + deplo
 The staging default code `123456` stops working as soon as `OTP_PROVIDER=msg91`. `OTP_DEV_MASTER_CODE` is separate: forbidden
 in production, must be a non-guessable code in staging. Once SMS works on staging, clear it there too so testers log in with real codes.
 
+### When real SMS replaces the shared code on a database that already has accounts
+
+Anyone who signed in with `123456` stays signed in after the switch, for up to 30 days per device. Before real customer data goes in:
+
+1. Set `OTP_PROVIDER=msg91`, remove `OTP_DEV_MASTER_CODE`, deploy.
+2. Sign everyone out, in the database: `UPDATE "Session" SET "revokedAt" = now(), "revokedReason" = 'real-otp-switch' WHERE "revokedAt" IS NULL;`
+3. Admin → Users: check every account. Deactivate the ones nobody can name, because anybody who knew a mobile number could open one.
+
+A new, empty production database (runbook 08) needs none of this.
+
 ## 3. First live test (one number)
 1. Use a number you hold that already has a user in that environment.
 2. Set the variables, deploy, confirm the API started (a missing key stops the boot with the message above).

@@ -41,10 +41,10 @@ Pick only the steps the scope needs. Each one has a cost. Log every step with th
 
 | Step | How | Effect |
 |---|---|---|
-| Revoke one person's sessions | Admin → Users → the user → *Revoke sessions* (`POST /users/:id/sessions/revoke`) | That user is signed out on all devices. Access tokens already issued stay valid until they expire (15 min, `auth.accessTokenMinutes`). |
+| Revoke one person's sessions | Admin → Users → the user → *Revoke sessions* (`POST /users/:id/sessions/revoke`) | That user is signed out on all devices at once: every request checks the session, not only the token. |
 | Deactivate an account | Admin → Users → *Deactivate* | Blocks sign-in and revokes sessions. |
-| Revoke **all** sessions | There is no admin button for this. Run in the database: `UPDATE "Session" SET "revokedAt" = now(), "revokedReason" = 'incident' WHERE "revokedAt" IS NULL;` | Everyone must sign in again once their access token expires. For an immediate cut-off, also rotate `JWT_ACCESS_SECRET`. |
-| Rotate `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` | Change in Render (production: the secret store in runbook 08), redeploy | Every token becomes invalid at once. Everyone is signed out (web and app). |
+| Revoke **all** sessions | There is no admin button for this. Run in the database: `UPDATE "Session" SET "revokedAt" = now(), "revokedReason" = 'incident' WHERE "revokedAt" IS NULL;` | Everyone must sign in again, starting with their next request. This is the only step that signs everyone out. |
+| Rotate `JWT_ACCESS_SECRET` | Change in Render (production: the secret store in runbook 08), redeploy | Do this if the secret leaked: tokens forged with it stop working. It signs **nobody** out, because web and app quietly get a new token with their refresh token, which is a random value checked in the database. Revoke all sessions as well. `JWT_REFRESH_SECRET` is not used by the code. |
 | Rotate `OTP_PEPPER` | Same | Codes already sent stop working. Users request a new code. |
 | Rotate the DB password | Supabase → Database → reset password, then update `DATABASE_URL` in Render and GitHub | API restarts. Do this if the URL or the password leaked. |
 | Rotate S3 keys | Supabase → Storage → S3 → revoke the key, create a new one, update `S3_ACCESS_KEY` / `S3_SECRET_KEY` | Uploads and downloads fail until the new key is set. |

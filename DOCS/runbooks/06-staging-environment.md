@@ -116,4 +116,4 @@ END $$;
 Then restart the Render API (*Manual Deploy → Restart*, or any env change / deploy). The start command sees no users and runs the baseline seed: Admin on `BOOTSTRAP_ADMIN_MOBILE`, config defaults, categories, banks, MIS/pincode profiles (DRAFT), two example DRAFT cards. Optional: empty the Supabase Storage bucket (uploaded files are orphaned) and flush Render Key Value. Everyone is signed out; sign in with the code `123456`.
 
 ## Rotating a secret
-Change it at the place listed above, then redeploy: Render → *Manual Deploy* (API values), or re-run **CI** on `main` (GitHub/Vercel values). Rotating `JWT_*` signs everyone out; never rotate `DATA_ENCRYPTION_KEY` without a re-encryption plan.
+Change it at the place listed above, then redeploy: Render → *Manual Deploy* (API values), or re-run **CI** on `main` (GitHub/Vercel values). Rotating `JWT_*` signs nobody out (to do that, revoke the sessions: runbook 10); never rotate `DATA_ENCRYPTION_KEY` without a re-encryption plan.

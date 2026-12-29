@@ -192,6 +192,14 @@ Fill the `CASHFREE_VERIFICATION_*` values → set `PAN_PROVIDER` / `KYC_PROVIDER
 started. `KYC_PROVIDER=cashfree` also needs the API build that serves `GET /api/v1/onboarding/identity/return` and the
 app build that opens `actionUrl`.
 
+### People verified by the mock provider stay "verified"
+
+Switching the provider does not check anybody again. Before real payouts on a database that used the mock, list them and have each one verified again:
+
+`SELECT "userId", "identityVerifiedAt" FROM "AdvisorProfile" WHERE "identityProvider" ILIKE '%mock%';`
+
+The list must be empty before the first real payout.
+
 ## 4. First live test — sandbox (staging, `CASHFREE_VERIFICATION_ENV=sandbox`)
 **PAN** (Cashfree's published sandbox values — https://www.cashfree.com/docs/api-reference/vrs/data-to-test-integration#pan):
 1. Create a lead draft with PAN `ABCPV1234D` (documented "Valid", the reference page shows registered name `JOHN DOE`),
