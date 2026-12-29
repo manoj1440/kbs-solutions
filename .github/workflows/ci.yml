@@ -175,10 +175,13 @@ jobs:
           pnpm dlx vercel@latest build --prod --token="$VERCEL_TOKEN"
           pnpm dlx vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 
-      - name: Mobile changed since the previous push?
+      # compared with the last deployed commit, not the previous push: when that push failed, its mobile changes are still waiting
+      - name: Mobile changed since the last deploy?
         id: mobile
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          before="${{ github.event.before }}"
+          before=$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha // ""' || true)
           if [ -z "$before" ] || ! git cat-file -e "$before^{commit}" 2>/dev/null; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --quiet "$before" "$GITHUB_SHA" -- apps/mobile packages/shared packages/ui-tokens pnpm-lock.yaml \
             && echo "changed=false" >> "$GITHUB_OUTPUT" || echo "changed=true" >> "$GITHUB_OUTPUT"
