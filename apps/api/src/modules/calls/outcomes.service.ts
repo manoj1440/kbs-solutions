@@ -80,9 +80,10 @@ export class OutcomesService {
           await tx.callingRecord.update({ where: { id: callingRecordId }, data: { possibleCollision: true } });
         }
       }
+      // with the outcome or not at all: an outcome that says "do not contact" must never leave the customer callable
+      if (body.doNotContact) await this.suppression.suppress(actor, r.mobile, 'CUSTOMER_REQUEST', callingRecordId, tx);
       return { ...o, interestId };
     });
-    if (body.doNotContact) await this.suppression.suppress(actor, r.mobile, 'CUSTOMER_REQUEST', callingRecordId);
     RequestContextStore.audit({ entityId: outcome.id, after: { callingRecordId, outcome: body.outcome, status: effect.status, hidden: effect.hide, doNotContact: Boolean(body.doNotContact), selectedCardId: card?.id ?? null } });
     return { id: outcome.id, outcome: body.outcome, interactionStatus: effect.status, hidden: effect.hide, nextFollowUpAt: outcome.followUpAt?.toISOString() ?? null, interestId: outcome.interestId, doNotContact: Boolean(body.doNotContact) };
   }

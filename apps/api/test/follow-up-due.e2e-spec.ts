@@ -5,6 +5,7 @@ import request from 'supertest';
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
 import { FOLLOW_UP_DUE_JOB, FollowUpDueService } from '../src/modules/maintenance/follow-up-due.service';
 import { MaintenanceProcessor } from '../src/modules/maintenance/maintenance.processor';
+import { NotificationsService } from '../src/modules/notifications/notifications.service';
 
 import { auth, bootTestApp, idem, loginAs, resetDatabase, setupManagerAndTelecaller } from './helpers';
 
@@ -112,6 +113,15 @@ describe('Follow-up due notifications (REQ-19 §19.1)', () => {
     await svc.run();
     expect((await due({ callingRecordId: orphan.id })).map((n) => n.recipientUserId)).toEqual([other.telecallerId]);
     expect(await due({ recipientUserId: other.managerId })).toHaveLength(0);
+  });
+
+  it('F-830: reminders already sent are not sent again on the next run', async () => {
+    await record('Told Once', '+919555694031', { assignedTelecallerUserId: team.telecallerId });
+    await svc.run();
+    const spy = jest.spyOn(app.get(NotificationsService), 'notify');
+    await svc.run();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it('NOTIF: lead follow-up task due notifies the Advisor once per due time (REQ-19 §19.1)', async () => {

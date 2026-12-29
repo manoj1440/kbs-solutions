@@ -3,6 +3,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
+import { SuppressionService } from '../src/modules/calling-list/suppression.service';
 
 import { ADMIN_MOBILE, auth, bootTestApp, idem, loginAs, resetDatabase, setupManagerAndTelecaller } from './helpers';
 
@@ -148,6 +149,12 @@ describe('F-309 calls / F-310 outcomes (CALL-01/02/04, CUST-04)', () => {
     // hidden record refuses further outcomes (except do-not-contact)
     await api().post(`/api/v1/calling/records/${rec2}/outcomes`).set(auth(tcToken)).set('idempotency-key', idem()).send({ outcome: 'FOLLOW_UP', followUpAt: due, remarks: 'x' }).expect(409);
     // do-not-contact → suppression + hidden
+    // F-830: when the do-not-contact entry cannot be saved, the outcome is not saved either
+    const outcomesBefore = await prisma.callOutcome.count();
+    const broken = jest.spyOn(app.get(SuppressionService), 'suppress').mockRejectedValueOnce(new Error('database gone'));
+    await api().post(`/api/v1/calling/records/${recFail}/outcomes`).set(auth(tcToken)).set('idempotency-key', idem()).send({ outcome: 'DECLINED', remarks: 'asked never to call', doNotContact: true }).expect(500);
+    broken.mockRestore();
+    expect(await prisma.callOutcome.count()).toBe(outcomesBefore);
     await api().post(`/api/v1/calling/records/${recFail}/outcomes`).set(auth(tcToken)).set('idempotency-key', idem()).send({ outcome: 'DECLINED', remarks: 'asked never to call', doNotContact: true }).expect(201);
     expect(await prisma.contactSuppression.count({ where: { mobile: '+919555800000', liftedAt: null, reason: 'CUSTOMER_REQUEST' } })).toBe(1);
     expect((await prisma.callingRecord.findUniqueOrThrow({ where: { id: recFail } })).suppressed).toBe(true);

@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationBootstrap, type OnModuleD
 import { type Job, Worker } from 'bullmq';
 
 import { ENV, type Env } from '../../config/env';
-import { JobsService, parseRedisUrl } from '../jobs/jobs.service';
+import { JobsService, keepScheduled, parseRedisUrl } from '../jobs/jobs.service';
 import { OutboxService } from '../jobs/outbox.service';
 import { QUEUES } from '../jobs/queues';
 import { PayoutEligibilityService } from '../payouts/eligibility.service';
@@ -21,6 +21,7 @@ export type EventHandler = (job: Job) => Promise<unknown>;
 export class MaintenanceProcessor implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(MaintenanceProcessor.name);
   private workers: Worker[] = [];
+  private registration?: NodeJS.Timeout;
   readonly handlers = new Map<string, EventHandler>();
   /** Scheduled maintenance jobs contributed by feature modules (registered in their onModuleInit). */
   private readonly scheduled = new Map<string, { run: () => Promise<unknown>; repeat: { every?: number; pattern?: string; tz?: string } }>();
@@ -54,13 +55,18 @@ export class MaintenanceProcessor implements OnApplicationBootstrap, OnModuleDes
   }
 
   /** After every module's onModuleInit, so contributed schedules are known. */
-  async onApplicationBootstrap() {
+  onApplicationBootstrap() {
     if (!(this.env.WORKER_MODE || this.env.JOBS_INLINE) || this.env.NODE_ENV === 'test') return;
     const connection = parseRedisUrl(this.env.REDIS_URL);
+    this.registration = keepScheduled(
+      async () => {
+        await this.jobs.queues.maintenance.add('outbox.relay', {}, { jobId: 'outbox.relay', repeat: { every: 5_000 }, removeOnComplete: 100, removeOnFail: 100 });
+        await this.jobs.queues.maintenance.add('payouts.releaseHolds', {}, { jobId: 'payouts.releaseHolds', repeat: { every: 60 * 60_000 } });
+        for (const [name, j] of this.scheduled) await this.jobs.queues.maintenance.add(name, {}, { jobId: name, repeat: j.repeat });
+      },
+      (e) => this.logger.warn({ err: e.message }, 'maintenance schedules not registered; trying again in 5 minutes'),
+    );
     try {
-      await this.jobs.queues.maintenance.add('outbox.relay', {}, { jobId: 'outbox.relay', repeat: { every: 5_000 }, removeOnComplete: 100, removeOnFail: 100 });
-      await this.jobs.queues.maintenance.add('payouts.releaseHolds', {}, { jobId: 'payouts.releaseHolds', repeat: { every: 60 * 60_000 } });
-      for (const [name, j] of this.scheduled) await this.jobs.queues.maintenance.add(name, {}, { jobId: name, repeat: j.repeat });
       this.workers.push(new Worker(QUEUES.maintenance, (job) => this.runMaintenance(job.name), { connection, concurrency: 1 }));
       for (const q of EVENT_QUEUES) this.workers.push(new Worker(q, (job) => this.handleEvent(job), { connection, concurrency: 4 }));
       for (const w of this.workers) w.on('failed', (job, err) => this.logger.error({ queue: w.name, jobId: job?.id, requestId: job?.data?.requestId, err: err.message }, 'job failed'));
@@ -71,6 +77,7 @@ export class MaintenanceProcessor implements OnApplicationBootstrap, OnModuleDes
   }
 
   async onModuleDestroy() {
+    clearInterval(this.registration);
     await Promise.allSettled(this.workers.map((w) => w.close()));
   }
 }

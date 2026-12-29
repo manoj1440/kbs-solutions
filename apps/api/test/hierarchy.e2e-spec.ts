@@ -55,6 +55,19 @@ describe('F-106 Agent Codes and reporting hierarchy (FOS-02)', () => {
     expect(me2.body.data.user.reportingParent.role).toBe('ADMIN');
   });
 
+  it('F-830: an Advisor without leads of their own, whose own Advisors have leads, also needs the Admin to move', async () => {
+    const { admin, manager } = await setupManagerAndTelecaller(app, prisma, '41');
+    const upper = await registerAdvisor(app, prisma, '9555500411');
+    const lower = await registerAdvisor(app, prisma, '9555500412');
+    await prisma.reportingAssignment.updateMany({ where: { childUserId: lower.user.id, effectiveTo: null }, data: { parentUserId: upper.user.id } });
+    const bank = await prisma.bank.findFirstOrThrow({ where: { code: 'HDFC' } });
+    const card = await prisma.creditCard.create({ data: { bankId: bank.id, name: 'Team move card', status: 'PUBLISHED' } });
+    await prisma.lead.create({ data: { publicRef: 'KBS-L-TEAMMOVE', advisorUserId: lower.user.id, reportingParentUserIdSnapshot: upper.user.id, cardId: card.id, bankId: bank.id, customerFullName: 'C', customerMobile: '+919000000411', pincode: '302001', employmentType: 'SALARIED', annualIncomeItr: '500000', declarations: [], bureauAckAt: new Date(), idempotencyKey: 'lead-team-move' } });
+    await request(app.getHttpServer()).post('/api/v1/agent-codes').set(auth(admin.accessToken)).set('idempotency-key', idem()).send({ ownerUserId: manager.user.id, code: 'TEAM41' }).expect(201);
+    const moved = await request(app.getHttpServer()).post('/api/v1/me/agent-code').set(auth(upper.accessToken)).send({ code: 'TEAM41' }).expect(201);
+    expect(moved.body.data.status).toBe('PENDING_APPROVAL');
+  });
+
   it('code change after leads exist is PENDING until Admin approves; historical lead snapshot keeps the old parent', async () => {
     const { admin, manager } = await setupManagerAndTelecaller(app, prisma, '22');
     const adv = await registerAdvisor(app, prisma, '9555500003');

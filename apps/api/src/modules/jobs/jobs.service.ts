@@ -41,6 +41,21 @@ export class JobsService implements OnModuleDestroy {
 }
 
 /**
+ * F-830: registers repeating jobs now and again every 5 minutes, because a Redis restart without persistence forgets them while
+ * the API keeps running. Never awaited by the caller: with Redis down `add` waits for ever, and start-up would wait with it.
+ */
+export function keepScheduled(register: () => Promise<unknown>, onError: (e: Error) => void): NodeJS.Timeout {
+  let busy = false;
+  const run = () => {
+    if (busy) return;
+    busy = true;
+    register().catch(onError).finally(() => (busy = false));
+  };
+  run();
+  return setInterval(run, 5 * 60_000).unref();
+}
+
+/**
  * BullMQ rejects custom job ids containing ':' (its key separator). Domain ids are written as `type:entity:…`, so the
  * separator is mapped to '|' — still deterministic, so duplicates keep collapsing.
  */

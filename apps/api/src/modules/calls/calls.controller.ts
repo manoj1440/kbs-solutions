@@ -1,5 +1,6 @@
 import { InitiateCallBody, RecordOutcomeBody, RemarkBody } from '@kbs/shared';
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Put, Req } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Request } from 'express';
 
 import type { Actor } from '../../common/actor';
@@ -48,6 +49,7 @@ export class CallsController {
 
   /** Provider callback. Signature verification lives in the adapter's parseWebhook. */
   @Public()
+  @SkipThrottle() // every callback comes from the provider's few addresses; a refused one loses the call's result
   @Post('webhooks/telephony/:provider')
   @HttpCode(200)
   webhook(@Param('provider') provider: string, @Headers() headers: Record<string, string | string[] | undefined>, @Body() body: unknown, @Query() query: Record<string, unknown>) {

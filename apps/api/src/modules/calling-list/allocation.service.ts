@@ -206,28 +206,35 @@ export class AllocationService {
     const spare = new Map<string, typeof movable>();
     for (const r of movable) spare.set(r.assignedTelecallerUserId as string, [...(spare.get(r.assignedTelecallerUserId as string) ?? []), r]);
     const order = (a: (typeof pool)[number], b: (typeof pool)[number]) => a.load - b.load || (a.employeeCode ?? '￿').localeCompare(b.employeeCode ?? '￿') || a.userId.localeCompare(b.userId);
-    const moves: { record: (typeof movable)[number]; from: string; to: string }[] = [];
+    // grouped by who gives and who receives: one statement per record outlasts the transaction for a list of normal size
+    const byPair = new Map<string, { from: string; to: string; ids: string[] }>();
+    let planned = 0;
     for (;;) {
       const to = pool.filter((p) => cap === null || p.load < cap).sort(order)[0];
       const from = pool.filter((p) => spare.get(p.userId)?.length).sort((a, b) => order(b, a))[0];
       if (!to || !from || from.load - to.load <= 1) break;
       const record = spare.get(from.userId)?.shift() as (typeof movable)[number];
-      moves.push({ record, from: from.userId, to: to.userId });
+      const pair = byPair.get(`${from.userId}|${to.userId}`) ?? { from: from.userId, to: to.userId, ids: [] };
+      pair.ids.push(record.id);
+      byPair.set(`${from.userId}|${to.userId}`, pair);
+      planned++;
       from.load--;
       to.load++;
     }
-    if (!moves.length) return { moved: 0, perTelecaller: {} };
+    if (!planned) return { moved: 0, perTelecaller: {} };
     const now = new Date();
     const perTelecaller: Record<string, number> = {};
     await this.prisma.client.$transaction(async (tx) => {
-      for (const m of moves) {
-        // re-check inside the transaction: a call may have started since the plan was made
-        const { count } = await tx.callingRecord.updateMany({ where: { id: m.record.id, assignedTelecallerUserId: m.from, interactionStatus: 'UNTOUCHED', callAttempts: { none: {} } }, data: { assignedTelecallerUserId: m.to, assignedAt: now } });
-        if (!count) continue;
-        await tx.allocationEvent.create({ data: { callingRecordId: m.record.id, fromTelecallerUserId: m.from, toTelecallerUserId: m.to, batchId: m.record.batchId, actorUserId: trigger.actorUserId, reason: `REBALANCE: ${trigger.reason}`, algorithmVersion: `REBALANCE:${ALLOCATION_ALGORITHM_VERSION}` } });
-        perTelecaller[m.to] = (perTelecaller[m.to] ?? 0) + 1;
+      for (const { from, to, ids } of byPair.values()) {
+        for (let i = 0; i < ids.length; i += 500) {
+          // re-check inside the transaction: a call may have started since the plan was made
+          const moved = await tx.callingRecord.updateManyAndReturn({ where: { id: { in: ids.slice(i, i + 500) }, assignedTelecallerUserId: from, interactionStatus: 'UNTOUCHED', callAttempts: { none: {} } }, data: { assignedTelecallerUserId: to, assignedAt: now }, select: { id: true, batchId: true } });
+          if (!moved.length) continue;
+          await tx.allocationEvent.createMany({ data: moved.map((r) => ({ callingRecordId: r.id, fromTelecallerUserId: from, toTelecallerUserId: to, batchId: r.batchId, actorUserId: trigger.actorUserId, reason: `REBALANCE: ${trigger.reason}`, algorithmVersion: `REBALANCE:${ALLOCATION_ALGORITHM_VERSION}` })) });
+          perTelecaller[to] = (perTelecaller[to] ?? 0) + moved.length;
+        }
       }
-    }, { timeout: Math.max(30_000, moves.length * 20), maxWait: 10_000 });
+    }, { timeout: Math.max(60_000, planned * 20), maxWait: 10_000 });
     for (const [userId, n] of Object.entries(perTelecaller)) {
       await this.notifications.notify({
         recipientUserId: userId,

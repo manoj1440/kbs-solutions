@@ -48,6 +48,13 @@ export class FollowUpDueService implements OnModuleInit {
     return new Set(rows.map((r) => r.mobile));
   }
 
+  /** Asked once per page: sending the same reminders again every 5 minutes, only to be refused as repeats, delays the new ones. */
+  private async alreadyTold(dedupeKeys: string[]): Promise<Set<string>> {
+    if (!dedupeKeys.length) return new Set();
+    const rows = await this.prisma.client.notification.findMany({ where: { dedupeKey: { in: dedupeKeys } }, select: { dedupeKey: true } });
+    return new Set(rows.map((r) => r.dedupeKey as string));
+  }
+
   /** Calling-queue follow-ups → assigned Telecaller + current Manager. Returns the number of due records considered. */
   private async callingFollowUps(now: Date, since: Date): Promise<number> {
     let cursor: string | undefined;
@@ -78,21 +85,22 @@ export class FollowUpDueService implements OnModuleInit {
         : [];
       const managerOf = new Map<string, string>();
       for (const p of parents) if (p.parent.role === 'MANAGER' && p.parent.status === 'ACTIVE') managerOf.set(p.childUserId, p.parent.id);
+      const key = (r: (typeof due)[number], userId: string) => `followup-due:record:${r.id}:${(r.nextFollowUpAt as Date).getTime()}:${userId}`;
+      const told = await this.alreadyTold(due.flatMap((r) => [r.assignedTelecallerUserId as string, managerOf.get(r.assignedTelecallerUserId as string)].filter((u): u is string => Boolean(u)).map((u) => key(r, u))));
       for (const r of due) {
         const telecallerId = r.assignedTelecallerUserId as string;
-        const at = (r.nextFollowUpAt as Date).getTime();
         const title = 'Follow-up call due';
-        await this.notifications.notify({
+        if (!told.has(key(r, telecallerId))) await this.notifications.notify({
           recipientUserId: telecallerId,
           kind: 'FOLLOW_UP_DUE',
           title,
           body: 'A follow-up call in your calling list is due now. Open it to see the details.',
           deepLink: { entityType: 'CallingRecord', entityId: r.id },
           sourceRef: { callingRecordId: r.id, dueAt: (r.nextFollowUpAt as Date).toISOString() },
-          dedupeKey: `followup-due:record:${r.id}:${at}:${telecallerId}`,
+          dedupeKey: key(r, telecallerId),
         });
         const managerId = managerOf.get(telecallerId);
-        if (managerId) {
+        if (managerId && !told.has(key(r, managerId))) {
           await this.notifications.notify({
             recipientUserId: managerId,
             kind: 'FOLLOW_UP_DUE',
@@ -101,7 +109,7 @@ export class FollowUpDueService implements OnModuleInit {
             // Managers open the Telecaller's page (its follow-up list); they have no calling-record screen
             deepLink: { entityType: 'User', entityId: telecallerId },
             sourceRef: { callingRecordId: r.id, telecallerUserId: telecallerId, dueAt: (r.nextFollowUpAt as Date).toISOString() },
-            dedupeKey: `followup-due:record:${r.id}:${at}:${managerId}`,
+            dedupeKey: key(r, managerId),
           });
         }
       }
@@ -126,9 +134,12 @@ export class FollowUpDueService implements OnModuleInit {
       if (!rows.length) break;
       cursor = rows[rows.length - 1].id;
       const dnc = await this.suppressedMobiles(rows.flatMap((t) => (t.lead ? [t.lead.customerMobile] : [])));
+      const key = (t: (typeof rows)[number]) => `followup-due:task:${t.id}:${t.dueAt.getTime()}`;
+      const told = await this.alreadyTold(rows.map(key));
       for (const t of rows) {
         if (!t.lead || dnc.has(t.lead.customerMobile)) continue;
         seen += 1;
+        if (told.has(key(t))) continue;
         await this.notifications.notify({
           recipientUserId: t.ownerUserId,
           kind: 'FOLLOW_UP_DUE',
@@ -136,7 +147,7 @@ export class FollowUpDueService implements OnModuleInit {
           body: `Your follow-up task on lead ${t.lead.publicRef} is due now. Open the lead to see it.`,
           deepLink: { entityType: 'Lead', entityId: t.lead.id },
           sourceRef: { followUpTaskId: t.id, leadId: t.lead.id, dueAt: t.dueAt.toISOString() },
-          dedupeKey: `followup-due:task:${t.id}:${t.dueAt.getTime()}`,
+          dedupeKey: key(t),
         });
       }
       if (rows.length < PAGE) break;

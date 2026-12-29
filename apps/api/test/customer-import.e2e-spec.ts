@@ -178,6 +178,22 @@ describe('F-303 customer list import + F-305 allocation', () => {
     await api().get('/api/v1/calling-list/batches').set(auth(s.manager.accessToken)).expect(403);
   });
 
+  it('F-830: two lists that share customers, confirmed at the same moment, accept each customer once', async () => {
+    const make = async (from: number, name: string) => {
+      const fileId = await upload(await workbook(Array.from({ length: 300 }, (_, i) => [`Shared ${from + i}`, '', 9377000000 + from + i, 302001])), name);
+      return (await api().post('/api/v1/calling-list/batches').set(auth(adminToken)).set('idempotency-key', idem()).send({ fileId }).expect(201)).body.data.id as string;
+    };
+    const ids = [await make(0, 'one.xlsx'), await make(100, 'two.xlsx')];
+    const done = await Promise.all(ids.map((id) => api().post(`/api/v1/calling-list/batches/${id}/confirm`).set(auth(adminToken)).set('idempotency-key', idem()).send({ consentRepresentationConfirmed: true, sourceVendor: 'Test vendor', permittedUseBasis: 'Test consent' })));
+    expect(done.map((r) => r.status)).toEqual([201, 201]);
+    const shared = await prisma.callingRecord.groupBy({ by: ['mobile'], where: { mobile: { startsWith: '+919377' }, reviewStatus: 'ACCEPTED' }, _count: { _all: true } });
+    expect(shared).toHaveLength(400);
+    expect(shared.every((g) => g._count._all === 1)).toBe(true);
+    const totals = done.map((r) => r.body.data.totals as { imported: number; excluded: number });
+    expect(totals.reduce((s, t) => s + t.imported, 0)).toBe(400);
+    expect(totals.reduce((s, t) => s + t.excluded, 0)).toBe(200);
+  });
+
   it('a 12,000-customer list confirmed twice at once is saved and handed out once', async () => {
     await makeTrainedTelecaller('30077');
     await api().put('/api/v1/config/compliance.callingListConsentConfirmedByCompliance').set(auth(adminToken)).send({ value: true, reason: 'test' }).expect(200);

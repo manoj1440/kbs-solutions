@@ -37,6 +37,9 @@ const HEADER_ALIASES = {
   pan: ['PAN NO', 'PAN', 'Pan No', 'PAN Number'],
 };
 
+/** Advisory lock number for "a calling list is being written". */
+const IMPORT_LOCK = 830_001;
+
 interface RowEval {
   sourceRowNumber: number;
   fullName: string;
@@ -215,10 +218,10 @@ export class CustomerImportService {
     const { sheet } = await this.load(batch.fileId, batch.sheetName ?? undefined);
     const evals = await this.evaluate(sheet, mapping);
     const locations = await this.pincodes.lookupMany([...new Set(evals.map((e) => e.pincode).filter((p): p is string => Boolean(p)))]);
-    const report = this.summarise(evals);
+    let report = this.summarise(evals);
     const attested = Boolean(body.consentRepresentationConfirmed);
 
-    const records = evals.map((e) => {
+    const toRecord = (e: RowEval) => {
       const status = this.classify(e.issues);
       const loc = e.pincode ? locations.get(e.pincode) : undefined;
       return {
@@ -238,8 +241,20 @@ export class CustomerImportService {
         hiddenAt: status === 'EXCLUDED' ? new Date() : null,
         hiddenReason: status === 'EXCLUDED' ? e.issues.join(',') : null,
       };
-    });
+    };
     await this.prisma.client.$transaction(async (tx) => {
+      // F-830: one import writes at a time, and each looks again for customers the one before it added. Two lists confirmed
+      // together would otherwise both accept the same person, and two Telecallers would call them.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${IMPORT_LOCK}::int)`;
+      const added = new Set<string>();
+      const accepted = evals.filter((e) => e.mobile && this.classify(e.issues) === 'ACCEPTED');
+      for (let i = 0; i < accepted.length; i += 5000) {
+        const found = await tx.callingRecord.findMany({ where: { mobile: { in: accepted.slice(i, i + 5000).map((e) => e.mobile as string) }, reviewStatus: 'ACCEPTED' }, select: { mobile: true } });
+        for (const f of found) added.add(f.mobile);
+      }
+      for (const e of accepted) if (added.has(e.mobile as string)) e.issues.push(RowIssue.DUPLICATE_OF_EXISTING);
+      report = this.summarise(evals);
+      const records = evals.map(toRecord);
       // claim the batch first: of two confirms at once only one writes the rows
       const claimed = await tx.customerImportBatch.updateMany({
         where: { id, status: 'VALIDATED' },
@@ -253,7 +268,7 @@ export class CustomerImportService {
       });
       if (!claimed.count) throw new AppError('CONFLICT', 'This list is already imported.');
       for (let i = 0; i < records.length; i += 500) await tx.callingRecord.createMany({ data: records.slice(i, i + 500) });
-    }, { timeout: Math.max(30_000, records.length * 5), maxWait: 10_000 });
+    }, { timeout: Math.max(30_000, evals.length * 5), maxWait: 10_000 });
     RequestContextStore.audit({ entityId: id, after: { imported: report.accepted, needsReview: report.needsReview, excluded: report.excluded, attested } });
 
     const allocation = await this.allocation.allocateBatchIfAllowed(actor, id);

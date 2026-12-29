@@ -135,7 +135,8 @@ export class AgentCodesService {
     const pendingExisting = await this.prisma.client.reportingAssignment.findFirst({ where: { childUserId: actor.userId, status: 'PENDING_APPROVAL' } });
     if (pendingExisting) throw new AppError('CONFLICT', 'A reporting change is already awaiting Admin approval.');
 
-    const leadCount = await this.prisma.client.lead.count({ where: { advisorUserId: actor.userId } });
+    // F-830: everyone below moves with the Advisor, so their leads count too
+    const leadCount = await this.prisma.client.lead.count({ where: { advisorUserId: { in: [actor.userId, ...(await this.hierarchy.teamUserIds(actor.userId))] } } });
     const needsApproval = this.config.getBool('hierarchy.agentCodeChangeRequiresAdminApproval') && leadCount > 0;
 
     if (needsApproval) {

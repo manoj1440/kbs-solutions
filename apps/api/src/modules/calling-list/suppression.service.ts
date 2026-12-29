@@ -9,6 +9,8 @@ import { RequestContextStore } from '../../common/request-context';
 import { PrismaService } from '../../infra/prisma/prisma.service';
 import { FilesService } from '../files/files.service';
 
+type Db = Pick<PrismaService['client'], 'contactSuppression' | 'callingRecord'>;
+
 /** F-306: do-not-contact suppression keyed on E.164 mobile (REQ-08 §8.6, REQ-21 §21.2). Never deletes records. */
 @Injectable()
 export class SuppressionService {
@@ -28,14 +30,14 @@ export class SuppressionService {
   }
 
   /** Suppress a mobile and hide all its active calling records (kept, never deleted — INV-07). */
-  async suppress(actor: Actor | null, mobileE164: string, reason: SuppressionReason, sourceCallingRecordId?: string) {
-    const existing = await this.prisma.client.contactSuppression.findUnique({ where: { mobile: mobileE164 } });
+  async suppress(actor: Actor | null, mobileE164: string, reason: SuppressionReason, sourceCallingRecordId?: string, db: Db = this.prisma.client) {
+    const existing = await db.contactSuppression.findUnique({ where: { mobile: mobileE164 } });
     const row = existing
       ? existing.liftedAt
-        ? await this.prisma.client.contactSuppression.update({ where: { mobile: mobileE164 }, data: { reason, sourceCallingRecordId, createdByUserId: actor?.userId, at: new Date(), liftedAt: null, liftedByUserId: null, liftReason: null } })
+        ? await db.contactSuppression.update({ where: { mobile: mobileE164 }, data: { reason, sourceCallingRecordId, createdByUserId: actor?.userId, at: new Date(), liftedAt: null, liftedByUserId: null, liftReason: null } })
         : existing
-      : await this.prisma.client.contactSuppression.create({ data: { mobile: mobileE164, reason, sourceCallingRecordId, createdByUserId: actor?.userId } });
-    await this.prisma.client.callingRecord.updateMany({ where: { mobile: mobileE164, suppressed: false }, data: { suppressed: true, hiddenAt: new Date(), hiddenReason: `SUPPRESSED:${reason}` } });
+      : await db.contactSuppression.create({ data: { mobile: mobileE164, reason, sourceCallingRecordId, createdByUserId: actor?.userId } });
+    await db.callingRecord.updateMany({ where: { mobile: mobileE164, suppressed: false }, data: { suppressed: true, hiddenAt: new Date(), hiddenReason: `SUPPRESSED:${reason}` } });
     return row;
   }
 
@@ -67,16 +69,28 @@ export class SuppressionService {
     const parsed = await parseTabular(body, file.contentType);
     const col = parsed.sheet.headers.find((h) => /mobile|phone|msisdn|number/i.test(h)) ?? parsed.sheet.headers[0];
     if (!col) throw new AppError('VALIDATION_FAILED', 'No mobile column found.');
-    let added = 0;
+    const valid: string[] = [];
     let invalid = 0;
     for (const r of parsed.sheet.rows) {
       try {
-        await this.suppress(actor, toE164India(r[col] ?? ''), 'DND_LIST');
-        added++;
+        valid.push(toE164India(r[col] ?? ''));
       } catch {
         invalid++;
       }
     }
+    const added = valid.length;
+    const mobiles = [...new Set(valid)];
+    // F-830: all or nothing, and a database error fails the upload. One number at a time took half an hour for a long list, and
+    // a number that failed to save was reported as "invalid" while the customer stayed callable.
+    await this.prisma.client.$transaction(async (tx) => {
+      const mark = { reason: 'DND_LIST' as const, createdByUserId: actor.userId, at: new Date() };
+      for (let i = 0; i < mobiles.length; i += 1000) {
+        const part = mobiles.slice(i, i + 1000);
+        await tx.contactSuppression.updateMany({ where: { mobile: { in: part }, liftedAt: { not: null } }, data: { ...mark, sourceCallingRecordId: null, liftedAt: null, liftedByUserId: null, liftReason: null } });
+        await tx.contactSuppression.createMany({ data: part.map((mobile) => ({ mobile, ...mark })), skipDuplicates: true });
+        await tx.callingRecord.updateMany({ where: { mobile: { in: part }, suppressed: false }, data: { suppressed: true, hiddenAt: new Date(), hiddenReason: 'SUPPRESSED:DND_LIST' } });
+      }
+    }, { timeout: Math.max(30_000, mobiles.length * 5), maxWait: 10_000 });
     RequestContextStore.audit({ entityId: fileId, metadata: { added, invalid, column: col } });
     return { added, invalid, column: col };
   }

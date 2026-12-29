@@ -35,6 +35,24 @@ describe('F-306 suppression / F-304 pincode master', () => {
     expect(active.body.meta.total).toBe(2);
   });
 
+  it('F-830: a long DND list is saved whole: repeats, lifted numbers and existing customers included; a database error is an error, not "invalid"', async () => {
+    const admin = await loginAs(app, prisma, ADMIN_MOBILE);
+    const adminId = (await prisma.user.findFirstOrThrow({ where: { role: 'ADMIN' } })).id;
+    const file = await prisma.storedFile.create({ data: { bucket: 'b', key: `dnd-${idem()}`, sha256: 'x', originalName: 'c.xlsx', contentType: 'text/csv', sizeBytes: 1, purpose: 'CUSTOMER_LIST', uploadedByUserId: adminId } });
+    const batch = await prisma.customerImportBatch.create({ data: { publicRef: `KBS-B-DND${Date.now()}`, fileId: file.id, uploaderUserId: adminId, checksum: idem() } });
+    const rec = await prisma.callingRecord.create({ data: { batchId: batch.id, sourceRowNumber: 2, fullName: 'Callable', mobile: '+919222000005', pincode: '302001', reviewStatus: 'ACCEPTED' } });
+    await prisma.contactSuppression.create({ data: { mobile: '+919222000006', reason: 'CUSTOMER_REQUEST', liftedAt: new Date(), liftReason: 'opted in' } });
+    const csv = Buffer.from(`mobile\n${Array.from({ length: 2500 }, (_, i) => 9222000000 + i).join('\n')}\n9222000001\nbad\n`);
+    const up = await request(app.getHttpServer()).post('/api/v1/files/dnd_list').set(auth(admin.accessToken)).attach('file', csv, { filename: 'long.csv', contentType: 'text/csv' }).expect(201);
+    const run = () => request(app.getHttpServer()).post('/api/v1/suppressions/import').set(auth(admin.accessToken)).set('idempotency-key', idem()).send({ fileId: up.body.data.id });
+    const broken = jest.spyOn(prisma, '$transaction').mockRejectedValueOnce(new Error('database gone'));
+    expect((await run()).status).toBe(500);
+    broken.mockRestore();
+    expect((await run().expect(201)).body.data).toMatchObject({ added: 2501, invalid: 1 });
+    expect(await prisma.contactSuppression.count({ where: { mobile: { startsWith: '+919222' }, liftedAt: null, reason: 'DND_LIST' } })).toBe(2500);
+    expect(await prisma.callingRecord.findUniqueOrThrow({ where: { id: rec.id } })).toMatchObject({ suppressed: true, hiddenReason: 'SUPPRESSED:DND_LIST' });
+  });
+
   it('pincode master import resolves city/state; unknown pincode → resolved=false (Location unavailable)', async () => {
     const admin = await loginAs(app, prisma, ADMIN_MOBILE);
     const csv = Buffer.from('CircleName,OfficeName,Pincode,District,StateName\nRajasthan,Jaipur GPO,302001,Jaipur,Rajasthan\nRajasthan,MI Road,302001,Jaipur,Rajasthan\nDelhi,Connaught Place,110001,Central Delhi,Delhi\nX,Bad,ABC,Bad,Bad\n');

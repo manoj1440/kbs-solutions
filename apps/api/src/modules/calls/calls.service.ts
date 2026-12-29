@@ -101,7 +101,7 @@ export class CallsService {
   }
 
   private async applyEvent(ev: TelephonyEvent): Promise<boolean> {
-    const a = await this.prisma.client.callAttempt.findFirst({ where: { providerCallId: ev.providerCallId }, include: { recording: true } });
+    const a = await this.prisma.client.callAttempt.findFirst({ where: { providerKey: this.telephony.name, providerCallId: ev.providerCallId }, include: { recording: true } });
     if (!a) {
       this.log.warn(`telephony event for unknown call ${ev.providerCallId} (${ev.type})`);
       return false;
@@ -144,7 +144,7 @@ export class CallsService {
             fileId = (await this.files.storeSystemFile({ purpose: 'RECORDING', originalName: `call-${a.id}.mp3`, contentType: audio.contentType, body: audio.body })).id;
           } catch (e) {
             const reason = `RECORDING_DOWNLOAD_FAILED: ${(e as Error).message}`.slice(0, 200);
-            await this.prisma.client.callRecording.upsert({ where: { callAttemptId: a.id }, create: { callAttemptId: a.id, status: 'FAILED', failureReason: reason }, update: { status: 'FAILED', failureReason: reason } });
+            await this.prisma.client.callRecording.upsert({ where: { callAttemptId: a.id }, create: { callAttemptId: a.id, status: 'FAILED', failureReason: reason, providerRecordingId: ev.recordingRef }, update: { status: 'FAILED', failureReason: reason, providerRecordingId: ev.recordingRef } }); // the link stays, so the audio can still be fetched
             return true;
           }
         }

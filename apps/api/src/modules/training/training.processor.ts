@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } f
 import { Worker } from 'bullmq';
 
 import { ENV, type Env } from '../../config/env';
-import { JobsService, parseRedisUrl } from '../jobs/jobs.service';
+import { JobsService, keepScheduled, parseRedisUrl } from '../jobs/jobs.service';
 import { QUEUES } from '../jobs/queues';
 
 import { TrainingExpiryService } from './training-expiry.service';
@@ -12,16 +12,20 @@ import { TrainingExpiryService } from './training-expiry.service';
 export class TrainingProcessor implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TrainingProcessor.name);
   private worker: Worker | null = null;
+  private registration?: NodeJS.Timeout;
   constructor(
     @Inject(ENV) private readonly env: Env,
     private readonly jobs: JobsService,
     private readonly expiry: TrainingExpiryService,
   ) {}
 
-  async onModuleInit() {
+  onModuleInit() {
     if (!(this.env.WORKER_MODE || this.env.JOBS_INLINE) || this.env.NODE_ENV === 'test') return;
+    this.registration = keepScheduled(
+      () => this.jobs.queues.training.add('training.sweep', {}, { jobId: 'training.sweep', repeat: { every: 5 * 60_000 } }),
+      (e) => this.logger.warn({ err: e.message }, 'training schedule not registered; trying again in 5 minutes'),
+    );
     try {
-      await this.jobs.queues.training.add('training.sweep', {}, { jobId: 'training.sweep', repeat: { every: 5 * 60_000 } });
       this.worker = new Worker(
         QUEUES.training,
         async (job) => {
@@ -39,6 +43,7 @@ export class TrainingProcessor implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    clearInterval(this.registration);
     await this.worker?.close();
   }
 }

@@ -33,7 +33,7 @@ export class ConfigService implements OnModuleInit {
     try {
       await this.redis.subscriber.subscribe(CHANNEL);
       this.redis.subscriber.on('message', (ch) => {
-        if (ch === CHANNEL) void this.reload();
+        if (ch === CHANNEL) this.reload().catch((e: Error) => this.logger.error({ err: e.message }, 'config reload failed; the previous values stay in use'));
       });
     } catch {
       this.logger.warn('Redis unavailable — config cache will not invalidate across instances');
