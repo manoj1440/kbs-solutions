@@ -40,6 +40,10 @@ describe('F-508 MIS preview/apply as background jobs (ADR-013, REQ-24 §24.1)', 
     }
     throw new Error('job did not finish');
   }
+  /** A job sets its final status first and writes the audit entry and the notification after it: wait for them instead of racing it. */
+  async function written(count: () => Promise<number>) {
+    for (let i = 0; i < 100 && (await count()) === 0; i++) await new Promise((r) => setTimeout(r, 50));
+  }
   const rows: MisRowInput[] = [
     { 'Application No': 'JOB-001', CURRENT_STAGE: 'Decisioned Cases', FINAL_DECISION: 'Approved', CUSTOMER_NAME: 'Customer A' },
     { 'Application No': 'JOB-002', CURRENT_STAGE: 'Document Curing', CUSTOMER_NAME: 'Customer B' },
@@ -136,6 +140,7 @@ describe('F-508 MIS preview/apply as background jobs (ADR-013, REQ-24 §24.1)', 
     expect(done.job.progress).toMatchObject({ phase: 'match', done: 3, total: 3 });
     const b = await prisma.misImportBatch.findUniqueOrThrow({ where: { id } });
     expect((b.preview as { report: { totals: unknown } }).report.totals).toMatchObject({ rows: 3, MATCHED: 2, UNMATCHED: 1 });
+    await written(() => prisma.notification.count({ where: { dedupeKey: { startsWith: `mis:preview:${id}` } } }));
     expect(await prisma.auditLog.count({ where: { action: 'misBatch.previewCompleted', entityId: id, actorUserId: adminId } })).toBe(1);
     expect(await prisma.notification.count({ where: { recipientUserId: adminId, dedupeKey: { startsWith: `mis:preview:${id}` } } })).toBe(1);
   });
@@ -147,9 +152,7 @@ describe('F-508 MIS preview/apply as background jobs (ADR-013, REQ-24 §24.1)', 
     await api().post(`/api/v1/mis/batches/${id}/apply`).set(auth(admin)).set('idempotency-key', idem()).expect(201);
     const failed = await waitFor(id, 'FAILED');
     expect(failed).toMatchObject({ stage: 'FAILED', job: { kind: 'APPLY', error: 'database went away' } });
-    // the job marks the batch FAILED first, then writes the audit entry and the notification: wait for them instead of
-    // racing the worker (this assertion failed about 1 run in 8 on a busy machine)
-    for (let i = 0; i < 40 && (await prisma.notification.count({ where: { dedupeKey: { startsWith: `mis:failed:${id}` } } })) === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    await written(() => prisma.notification.count({ where: { dedupeKey: { startsWith: `mis:failed:${id}` } } }));
     expect(await prisma.auditLog.count({ where: { action: 'misBatch.jobFailed', entityId: id } })).toBe(1);
     expect(await prisma.notification.count({ where: { dedupeKey: { startsWith: `mis:failed:${id}` } } })).toBe(1);
     spy.mockRestore();
@@ -160,6 +163,7 @@ describe('F-508 MIS preview/apply as background jobs (ADR-013, REQ-24 §24.1)', 
     const hist = await prisma.bankStatusHistory.findMany({ where: { batchId: id } });
     expect(new Set(hist.map((h) => `${h.leadId}|${h.field}`)).size).toBe(hist.length);
     expect(await prisma.bankStatusSnapshot.count({ where: { lastMatchedBatchId: id } })).toBe(2);
+    await written(() => prisma.auditLog.count({ where: { action: 'misBatch.applyCompleted', entityId: id } }));
     expect(await prisma.auditLog.count({ where: { action: 'misBatch.applyCompleted', entityId: id } })).toBe(1);
 
     // re-running apply on an APPLIED batch is refused before anything is queued
