@@ -19,23 +19,23 @@ export interface MisJob {
 const active = (j: MisJob | null) => j?.status === 'QUEUED' || j?.status === 'RUNNING';
 
 /** F-816: a large upload applies in the background (F-508) — poll until done, then refresh the page. */
-function Progress({ batchId, job }: { batchId: string; job: MisJob }) {
+function Progress({ batchId, job, onJob }: { batchId: string; job: MisJob; onJob: (job: MisJob) => void }) {
   const router = useRouter();
-  const [j, setJ] = useState(job);
+  const [polls, setPolls] = useState(0);
   useEffect(() => {
-    if (!active(j)) return;
     const t = setTimeout(async () => {
       try {
         const next = (await clientApi.get<{ job: MisJob }>(`/mis/batches/${batchId}/job`)).data.job;
-        setJ(next);
+        onJob(next);
         if (!active(next)) router.refresh();
       } catch {
         /* keep polling */
       }
+      setPolls((n) => n + 1);
     }, 1500);
     return () => clearTimeout(t);
-  }, [j, batchId, router]);
-  const p = j.progress;
+  }, [polls, batchId, router, onJob]);
+  const p = job.progress;
   const pct = p && p.total ? Math.min(100, Math.round((p.done / p.total) * 100)) : 0;
   return (
     <div className="grid gap-2 rounded-xl border border-sky-200 bg-sky-50/70 px-4 py-3" role="status" aria-live="polite">
@@ -60,7 +60,9 @@ export function UploadStatus({ batchId, stage, job: initialJob }: { batchId: str
   const [job, setJob] = useState(initialJob);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  if (job && active(job)) return <Progress key={job.queuedAt ?? 'job'} batchId={batchId} job={job} />;
+  if (job && active(job)) return <Progress batchId={batchId} job={job} onJob={setJob} />;
+  // done: the refreshed page brings the figures and the new stage a moment later
+  if (job?.kind === 'APPLY' && job.status === 'SUCCEEDED') return null;
   // APPLYING without an active job = the apply was cut off (e.g. a server restart); applying again resumes it
   if (!['MAPPED', 'PREVIEWED', 'APPLYING', 'FAILED'].includes(stage)) return null;
   const retry = async () => {
