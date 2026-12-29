@@ -100,19 +100,21 @@ function CardModal({
   const ref = useRef<HTMLDialogElement>(null);
   const [f, setF] = useState<Form>(blank);
   const [loading, setLoading] = useState(Boolean(cardId));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }));
 
   useEffect(() => {
-    ref.current?.showModal();
+    if (!ref.current?.open) ref.current?.showModal();
     if (!cardId) return;
     clientApi
       .get<CardDetail>(`/catalogue/cards/${cardId}`)
       .then((r) => setF(fromDetail(r.data)))
-      .catch((e) => setMsg(e instanceof ApiClientError ? e.message : 'Could not load the card.'))
+      .catch((e) => setLoadError(e instanceof ApiClientError ? e.message : 'Could not load the card.'))
       .finally(() => setLoading(false));
-  }, [cardId]);
+  }, [cardId, attempt]);
 
   const pins = parsePincodes(f.pincodes);
   const hasCode = /\{code\}/i.test(f.applyUrl);
@@ -184,6 +186,24 @@ function CardModal({
 
       {loading ? (
         <p className="px-5 py-10 text-center text-sm text-muted-foreground">Loading card…</p>
+      ) : loadError ? (
+        // never show the form here: saving an unloaded card would replace its details with blanks
+        <div className="grid justify-items-center gap-3 px-5 py-10 text-center text-sm">
+          <p role="alert" className="text-destructive">
+            {loadError}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setLoadError(null);
+              setLoading(true);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Try again
+          </Button>
+        </div>
       ) : (
         <form
           className="flex min-h-0 flex-1 flex-col"

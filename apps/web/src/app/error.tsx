@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
  * F-804 (REQ-25 §25.1 "no-connection/retry", REQ-23): shown when a page cannot be rendered — usually the API is
  * unreachable or failed. No internal message or stack is shown; the digest lets support find the server log line.
  */
-export default function ErrorScreen({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ErrorScreen({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error('[KBS] page render failed', error.digest ?? '');
   }, [error]);
@@ -23,7 +23,7 @@ export default function ErrorScreen({ error, reset }: { error: Error & { digest?
       title="We couldn't reach KBS right now"
       actions={
         <>
-          <Button onClick={() => reset()}>
+          <Button onClick={() => retry()}>
             <RotateCw />
             Try again
           </Button>

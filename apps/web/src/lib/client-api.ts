@@ -1,6 +1,6 @@
 'use client';
 
-import { createApiClient } from '@kbs/shared';
+import { ApiClientError, createApiClient } from '@kbs/shared';
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 
@@ -8,8 +8,12 @@ const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api/v1';
 let inFlight: Promise<boolean> | null = null;
 function refreshOnce() {
   inFlight ??= fetch(`${API}/auth/refresh`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' })
-    .then((res) => res.ok)
-    .catch(() => false)
+    .then((res) => {
+      if (res.ok) return true;
+      if ([400, 401, 403].includes(res.status)) return false; // refused: the session has ended
+      // busy or restarting: the session may still be open, so never report it as ended
+      throw new ApiClientError(res.status, { code: 'INTERNAL', message: 'KBS did not answer. Try again.' }, undefined);
+    })
     .finally(() => {
       inFlight = null;
     });

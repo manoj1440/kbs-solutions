@@ -1,6 +1,6 @@
 'use client';
 
-import { ApiClientError, formatDateTime } from '@kbs/shared';
+import { ApiClientError, createKeyKeeper, formatDateTime } from '@kbs/shared';
 import { Check, ClipboardList, ListTodo, MessageSquare, Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -37,6 +37,8 @@ export function LeadOps({ leadId, followUps, remarks }: { leadId: string; follow
   const [remark, setRemark] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [taskKeys] = useState(createKeyKeeper);
+  const [remarkKeys] = useState(createKeyKeeper);
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
     setMsg(null);
@@ -44,8 +46,10 @@ export function LeadOps({ leadId, followUps, remarks }: { leadId: string; follow
       await fn();
       setMsg(ok);
       router.refresh();
+      return true;
     } catch (e) {
       setMsg(e instanceof ApiClientError ? e.message : 'Request failed.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -93,7 +97,9 @@ export function LeadOps({ leadId, followUps, remarks }: { leadId: string; follow
           className="grid gap-3 border-t border-border-subtle p-3.5"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => clientApi.post(`/leads/${leadId}/follow-ups`, { text, dueAt: new Date(dueAt).toISOString() }), 'Follow-up task created.').then(() => {
+            void run(() => clientApi.post(`/leads/${leadId}/follow-ups`, { text, dueAt: new Date(dueAt).toISOString() }, taskKeys.keyFor([leadId, text, dueAt])), 'Follow-up task created.').then((ok) => {
+              if (!ok) return; // keep what was typed
+              taskKeys.reset();
               setText('');
               setDueAt('');
             });
@@ -144,7 +150,11 @@ export function LeadOps({ leadId, followUps, remarks }: { leadId: string; follow
           className="grid gap-3 border-t border-border-subtle p-3.5"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => clientApi.post(`/leads/${leadId}/remarks`, { text: remark }), 'Remark added.').then(() => setRemark(''));
+            void run(() => clientApi.post(`/leads/${leadId}/remarks`, { text: remark }, remarkKeys.keyFor([leadId, remark])), 'Remark added.').then((ok) => {
+              if (!ok) return; // keep what was typed
+              remarkKeys.reset();
+              setRemark('');
+            });
           }}
         >
           <Field label="Add remark" htmlFor="rm-text">

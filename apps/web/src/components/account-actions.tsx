@@ -1,32 +1,24 @@
 'use client';
 
 import { LogOut, MonitorX } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { clientApi } from '@/lib/client-api';
+import { useSignOut } from '@/lib/use-sign-out';
 
 /** F-804: sign out here, or end every session of this account (two-step, no browser dialog). */
 export function AccountActions() {
-  const router = useRouter();
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const leave = async (path: '/auth/logout' | '/auth/logout-all') => {
-    setBusy(true);
-    await clientApi.post(path, {}).catch(() => undefined);
-    router.replace('/login?reason=signed-out');
-    router.refresh();
-  };
+  const { signOut, busy, error } = useSignOut();
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" disabled={busy} onClick={() => void leave('/auth/logout')}>
+      <Button variant="outline" disabled={busy} onClick={() => void signOut()}>
         <LogOut />
         Sign out
       </Button>
       {confirming ? (
         <>
-          <Button variant="destructive" disabled={busy} onClick={() => void leave('/auth/logout-all')}>
+          <Button variant="destructive" disabled={busy} onClick={() => void signOut('/auth/logout-all')}>
             <MonitorX />
             Yes, sign out everywhere
           </Button>
@@ -40,6 +32,11 @@ export function AccountActions() {
           Sign out of all devices
         </Button>
       )}
+      {error ? (
+        <p role="alert" className="w-full text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

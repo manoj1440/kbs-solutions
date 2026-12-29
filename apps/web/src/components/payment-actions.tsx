@@ -1,6 +1,6 @@
 'use client';
 
-import { ApiClientError, amountInput, formatDateTime, formatInr, PAYMENT_METHODS } from '@kbs/shared';
+import { ApiClientError, amountInput, createKeyKeeper, formatDateTime, formatInr, PAYMENT_METHODS } from '@kbs/shared';
 import { AlertTriangle, Banknote, Eye, FileText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -18,7 +18,6 @@ const istDate = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().sli
 const todayIst = () => istDate(Date.now());
 /** Date picked in IST → an instant on that IST day: now for today (never in the future), noon IST for earlier days. */
 const istInstant = (d: string) => (d === todayIst() ? new Date().toISOString() : new Date(`${d}T12:00:00+05:30`).toISOString());
-const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`);
 
 function useRunner() {
   const router = useRouter();
@@ -64,7 +63,7 @@ function PaymentForm({ request, mode, onDone }: { request: PayoutRequestDto; mod
   const [method, setMethod] = useState(prior?.method ?? 'NEFT');
   const [proof, setProof] = useState<{ id: string; originalName: string } | null>(null);
   const [reason, setReason] = useState('');
-  const [key, setKey] = useState(newKey);
+  const [keys] = useState(createKeyKeeper);
   const amt = Number(amount);
   const mismatch = amount !== '' && Math.round(amt * 100) !== Math.round((request.totalAmountInr ?? 0) * 100);
   const valid = date && date <= todayIst() && amt > 0 && ref.trim().length >= 4 && (mode === 'record' || reason.trim().length >= 5);
@@ -74,12 +73,12 @@ function PaymentForm({ request, mode, onDone }: { request: PayoutRequestDto; mod
         clientApi.post(
           mode === 'record' ? `/payouts/requests/${request.id}/payment` : `/payouts/requests/${request.id}/payment/correct`,
           { paidAt: istInstant(date), amountInr: amt, transferReference: ref.trim(), method, ...(proof ? { proofFileId: proof.id } : {}), ...(mode === 'correct' ? { reason: reason.trim() } : {}) },
-          key,
+          keys.keyFor([mode, request.id, date, amt, ref.trim(), method, proof?.id, reason.trim()]),
         ),
       mode === 'record' ? 'Payment recorded.' : 'Correction sent to Admin for approval.',
     ).then((ok) => {
       if (ok) {
-        setKey(newKey());
+        keys.reset();
         onDone?.();
       }
     });

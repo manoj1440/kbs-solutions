@@ -53,9 +53,9 @@ import { LogoutButton } from '@/components/logout-button';
 import { SessionKeepAlive } from '@/components/session-keep-alive';
 import { type Theme, ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
-import { clientApi } from '@/lib/client-api';
 import { Avatar, humanize } from '@/components/ui/kit';
 import { useResultsLoading } from '@/lib/results-loading';
+import { useSignOut } from '@/lib/use-sign-out';
 import { cn } from '@/lib/utils';
 
 type NavGroup = {
@@ -295,11 +295,7 @@ export function WorkspaceShell({
     setTip({ label, top: r.top + r.height / 2, left: r.right + 12 });
   }
 
-  async function signOut() {
-    await clientApi.post('/auth/logout').catch(() => undefined);
-    router.replace('/login?reason=signed-out');
-    router.refresh();
-  }
+  const { signOut, busy: signingOut, error: signOutError } = useSignOut();
 
   /** Drawer (below `md`): every section with its pages, labelled. */
   function drawerNavigation() {
@@ -419,6 +415,7 @@ export function WorkspaceShell({
               onMouseLeave={() => setTip(null)}
               onFocus={(e) => showTip(e, 'Sign out')}
               onBlur={() => setTip(null)}
+              disabled={signingOut}
               onClick={() => void signOut()}
               className={navItem(false)}
             >
@@ -519,6 +516,11 @@ export function WorkspaceShell({
         <p role="status" className="sr-only">
           {results.loading ? 'Loading results…' : ''}
         </p>
+        {signOutError ? (
+          <p role="alert" className="fixed right-4 bottom-4 z-50 max-w-sm rounded-xl border border-destructive bg-card px-4 py-3 text-sm text-destructive">
+            {signOutError}
+          </p>
+        ) : null}
         <main id="admin-content" tabIndex={-1} aria-busy={results.loading} data-results={results.loading ? 'loading' : undefined} className="admin-content mx-auto w-full max-w-[1600px] min-w-0 px-4 pt-1 pb-10 outline-none sm:px-6">
           {children}
         </main>
@@ -546,13 +548,19 @@ export function WorkspaceShell({
         <nav aria-label={`Mobile ${area} navigation`} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           {drawerNavigation()}
         </nav>
+        {/* the open drawer covers the page, so it needs its own copy of the message */}
+        {signOutError && navOpen ? (
+          <p role="alert" className="shrink-0 px-4 pb-2 text-xs text-destructive">
+            {signOutError}
+          </p>
+        ) : null}
         <div className="flex shrink-0 items-center gap-3 border-t border-border-subtle px-4 py-3">
           <Avatar name={name} className="bg-foreground text-background" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-ui font-semibold">{name}</span>
             <span className="block text-2xs text-muted-foreground">{roleLabel}</span>
           </span>
-          <button type="button" aria-label="Sign out" title="Sign out" className={cn(iconButton, 'size-11')} onClick={() => void signOut()}>
+          <button type="button" aria-label="Sign out" title="Sign out" className={cn(iconButton, 'size-11')} disabled={signingOut} onClick={() => void signOut()}>
             <LogOut className="size-[18px]" />
           </button>
         </div>

@@ -1,23 +1,20 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-
 import { Button } from '@/components/ui/button';
-import { clientApi } from '@/lib/client-api';
+import { useSignOut } from '@/lib/use-sign-out';
 
 export function LogoutButton() {
-  const router = useRouter();
+  const { signOut, busy, error } = useSignOut();
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={async () => {
-        await clientApi.post('/auth/logout').catch(() => undefined);
-        router.replace('/login?reason=signed-out');
-        router.refresh();
-      }}
-    >
-      Sign out
-    </Button>
+    <>
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => void signOut()}>
+        Sign out
+      </Button>
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </>
   );
 }

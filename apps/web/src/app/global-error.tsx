@@ -23,7 +23,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--ring);outline-offse
 small{display:block;margin-top:20px;color:var(--fg2);font-size:.75rem}
 `;
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => {
     console.error('[KBS] app failed to render', error.digest ?? '');
   }, [error]);
@@ -39,7 +39,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           <h1>KBS could not load this page</h1>
           <p>Check your internet connection and try again. Nothing you saved on the server is lost.</p>
           <div className="row">
-            <button type="button" onClick={() => reset()}>
+            <button type="button" onClick={() => retry()}>
               Try again
             </button>
             {/* A plain <a>: the app's router may be what failed. */}

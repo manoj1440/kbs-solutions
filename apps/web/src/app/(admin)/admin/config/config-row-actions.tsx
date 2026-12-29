@@ -62,7 +62,7 @@ export function ConfigRowActions({ entry }: { entry: ConfigEntry }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [history, setHistory] = useState<HistoryRow[] | null>(null);
+  const [history, setHistory] = useState<HistoryRow[] | 'failed' | null>(null);
   const drawer = useRef<HTMLDialogElement>(null);
 
   const save = async () => {
@@ -86,7 +86,7 @@ export function ConfigRowActions({ entry }: { entry: ConfigEntry }) {
   };
 
   const openHistory = async () => {
-    drawer.current?.showModal();
+    if (!drawer.current?.open) drawer.current?.showModal();
     setHistory(null);
     try {
       setHistory(
@@ -94,7 +94,7 @@ export function ConfigRowActions({ entry }: { entry: ConfigEntry }) {
           .data,
       );
     } catch {
-      setHistory([]);
+      setHistory('failed');
     }
   };
 
@@ -204,6 +204,13 @@ export function ConfigRowActions({ entry }: { entry: ConfigEntry }) {
           </div>
           {history === null ? (
             <p className="text-muted-foreground text-sm">Loading…</p>
+          ) : history === 'failed' ? (
+            <div role="alert" className="grid justify-items-start gap-3 text-sm">
+              <p className="text-destructive">Could not load the change history.</p>
+              <Button size="sm" variant="outline" onClick={openHistory}>
+                Try again
+              </Button>
+            </div>
           ) : history.length === 0 ? (
             <EmptyState
               icon={History}
