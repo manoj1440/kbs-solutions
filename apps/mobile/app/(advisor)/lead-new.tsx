@@ -71,11 +71,17 @@ export default function LeadNew() {
     cardId,
     draftId,
     pincode: searchedPincode,
-  } = useLocalSearchParams<{ cardId?: string; draftId?: string; pincode?: string }>();
+    startedAt, // each Apply tap is a new customer: without it, an unfinished lead for the same card came back
+  } = useLocalSearchParams<{
+    cardId?: string;
+    draftId?: string;
+    pincode?: string;
+    startedAt?: string;
+  }>();
   // This screen is a hidden tab and stays mounted. The form is keyed by what it was opened for, and by a counter that
   // moves on when the screen is reopened for the same card after a submit, so the next lead always gets a fresh draft
   // and an empty form. (Opened for another card or draft, the key changes by itself — no second remount.)
-  const opened = `${draftId ?? ''}|${cardId ?? ''}`;
+  const opened = `${draftId ?? ''}|${cardId ?? ''}|${startedAt ?? ''}`;
   const submittedFor = useRef<string | null>(null);
   const [round, setRound] = useState(0);
   useFocusEffect(

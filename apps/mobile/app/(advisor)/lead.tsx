@@ -1,6 +1,7 @@
 import {
   ApiClientError,
   bankFieldLabel,
+  createKeyKeeper,
   formatDateTime,
   formatInr,
   type LeadStatusRow,
@@ -165,6 +166,8 @@ function LeadView({ id }: { id: string }) {
   );
   // one action at a time: a double tap must not post twice, and an old error never outlives the next attempt
   const inFlight = useRef(false);
+  const [taskKeys] = useState(createKeyKeeper);
+  const [remarkKeys] = useState(createKeyKeeper);
   const [busy, setBusy] = useState(false);
   const act = async (fallback: string, fn: () => Promise<void>) => {
     if (inFlight.current) return;
@@ -193,15 +196,21 @@ function LeadView({ id }: { id: string }) {
     });
   const addTask = () =>
     act('Could not create the task.', async () => {
-      await api.post(`/leads/${id}/follow-ups`, {
-        text: taskText.trim(),
-        dueAt: new Date(Date.now() + taskDays * 86_400_000).toISOString(),
-      });
+      await api.post(
+        `/leads/${id}/follow-ups`,
+        {
+          text: taskText.trim(),
+          dueAt: new Date(Date.now() + taskDays * 86_400_000).toISOString(),
+        },
+        taskKeys.keyFor([id, taskText.trim(), taskDays]),
+      );
+      taskKeys.reset();
       setTaskText('');
     });
   const addRemark = () =>
     act('Could not add the remark.', async () => {
-      await api.post(`/leads/${id}/remarks`, { text: remark.trim() });
+      await api.post(`/leads/${id}/remarks`, { text: remark.trim() }, remarkKeys.keyFor([id, remark.trim()]));
+      remarkKeys.reset();
       setRemark('');
     });
   const doneTask = (taskId: string) =>

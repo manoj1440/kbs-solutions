@@ -100,7 +100,7 @@ function CardDetail({ card, initialPincode }: { card: BrowseCard; initialPincode
               onPress={() =>
                 router.push({
                   pathname: '/(advisor)/lead-new',
-                  params: { cardId: card.id, pincode },
+                  params: { cardId: card.id, pincode, startedAt: String(Date.now()) },
                 })
               }
             />

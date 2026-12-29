@@ -3,12 +3,12 @@ import {
   type AvailableCard,
   type CallAttemptView,
   type CallOutcome,
+  createKeyKeeper,
   formatDateTime,
-  newIdempotencyKey,
   OUTCOME_LABELS,
   recordingChip,
 } from '@kbs/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Switch, Text as RNText, View } from 'react-native';
 
 import {
@@ -40,7 +40,8 @@ const STATE_LABEL: Record<CallAttemptView['providerState'], string> = {
 
 /**
  * F-309 §7 / F-310: persistent call control bar + outcome editor on the record screen.
- * One idempotency key per tap; the key is kept until the server answers so a double-tap can never create two attempts.
+ * One idempotency key per tap; the key is kept until the server answers, so neither a double tap nor a tap after a lost reply
+ * can ring the customer twice.
  */
 export function CallDesk({
   recordId,
@@ -57,7 +58,10 @@ export function CallDesk({
   onChanged: () => Promise<void>;
 }) {
   const [call, setCall] = useState<CallAttemptView | null>(null);
-  const [key, setKey] = useState<string | null>(null);
+  const [dialing, setDialing] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false); // dialed, but KBS did not answer
+  const [dialKeys] = useState(createKeyKeeper);
+  const [outcomeKeys] = useState(createKeyKeeper);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
   const [outcome, setOutcome] = useState<CallOutcome | null>(null);
@@ -93,6 +97,29 @@ export function CallDesk({
     };
   }, [recordId, lastOutcomeAt]);
 
+  // after a lost reply, look for the call it started so that its outcome is linked to it
+  const knownCallId = call?.id;
+  useEffect(() => {
+    if (!unconfirmed) return;
+    let tries = 0;
+    const id = setInterval(async () => {
+      if (++tries > 20) return clearInterval(id);
+      try {
+        const latest = (await api.get<CallAttemptView[]>(`/calling/records/${recordId}/calls`)).data[0];
+        const started = latest ? new Date(latest.initiatedAt).getTime() : 0;
+        if (!latest || latest.id === knownCallId || Date.now() - started > 5 * 60_000) return;
+        dialKeys.reset();
+        setUnconfirmed(false);
+        setError(null);
+        setCall(latest);
+        setNow(Date.now());
+      } catch {
+        /* still offline: try again */
+      }
+    }, 3000);
+    return () => clearInterval(id);
+  }, [unconfirmed, recordId, knownCallId, dialKeys]);
+
   // poll while the call is live (SSE later)
   useEffect(() => {
     if (!call || !LIVE.has(call.providerState)) return;
@@ -110,16 +137,31 @@ export function CallDesk({
 
   const dial = async () => {
     setError(null);
-    const k = key ?? newIdempotencyKey();
-    setKey(k);
+    setDialing(true);
     try {
-      const r = await api.post<CallAttemptView>('/calls', { callingRecordId: recordId }, k);
+      const r = await api.post<CallAttemptView>(
+        '/calls',
+        { callingRecordId: recordId },
+        dialKeys.keyFor(recordId),
+      );
       setCall(r.data);
-      setKey(null);
+      setUnconfirmed(false);
+      dialKeys.reset();
       setNow(Date.now());
     } catch (e) {
-      setKey(null);
-      setError(e instanceof ApiClientError ? e.message : 'Could not start the call.');
+      if (e instanceof ApiClientError && e.status < 500) {
+        dialKeys.reset();
+        setUnconfirmed(false);
+        setError(e.message);
+      } else {
+        // no answer from KBS: the call may be ringing. The key stays, so another tap returns that call instead of dialing.
+        setUnconfirmed(true);
+        setError(
+          'KBS did not answer, so the call may have started. If your phone rings, answer it. If not, tap the button again.',
+        );
+      }
+    } finally {
+      setDialing(false);
     }
   };
 
@@ -138,8 +180,6 @@ export function CallDesk({
           )
         : null;
 
-  // the same answers keep the same key, so saving again after a lost reply does not record the outcome twice
-  const pendingSave = useRef({ form: '', key: '' });
   const submit = async () => {
     if (!outcome) return;
     setSaving(true);
@@ -154,14 +194,12 @@ export function CallDesk({
         callAttemptId: call?.id,
       };
       if (outcome === 'FOLLOW_UP') body.followUpAt = new Date(followUpAt).toISOString();
-      const form = JSON.stringify([recordId, body]);
-      if (pendingSave.current.form !== form) pendingSave.current = { form, key: newIdempotencyKey() };
       const r = await api.post<{ hidden: boolean; interactionStatus: string }>(
         `/calling/records/${recordId}/outcomes`,
         body,
-        pendingSave.current.key,
+        outcomeKeys.keyFor([recordId, body]),
       );
-      pendingSave.current = { form: '', key: '' };
+      outcomeKeys.reset();
       setSaved(
         r.data.hidden
           ? 'Outcome saved — this customer moved to History.'
@@ -255,8 +293,8 @@ export function CallDesk({
             }
             icon="call"
             size="lg"
-            loading={key !== null}
-            disabled={key !== null}
+            loading={dialing}
+            disabled={dialing}
             onPress={() => void dial()}
           />
         )}

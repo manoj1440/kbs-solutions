@@ -211,7 +211,7 @@ export default function CardCatalogue() {
                   onPress={() =>
                     router.push({
                       pathname: '/(advisor)/lead-new',
-                      params: { cardId: item.id, pincode },
+                      params: { cardId: item.id, pincode, startedAt: String(Date.now()) },
                     })
                   }
                 />
