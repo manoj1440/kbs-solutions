@@ -41,6 +41,25 @@ export function newIdempotencyKey(): string {
   });
 }
 
+/**
+ * Idempotency keys for one form. The same content keeps its key until `reset()` (call it once the API answered), so
+ * pressing Save again after a lost reply never does the work twice. Changed content gets a new key, so an edited form
+ * is never answered with the result of the earlier one.
+ */
+export function createKeyKeeper() {
+  let last = { content: '', key: '' };
+  return {
+    keyFor(content: unknown): string {
+      const c = JSON.stringify(content);
+      if (!last.key || last.content !== c) last = { content: c, key: newIdempotencyKey() };
+      return last.key;
+    },
+    reset() {
+      last = { content: '', key: '' };
+    },
+  };
+}
+
 /** Minimal typed client shared by web and mobile: envelope parsing, idempotency keys, 401 retry hook. */
 export function createApiClient(opts: ApiClientOptions) {
   const f = opts.fetchImpl ?? fetch;

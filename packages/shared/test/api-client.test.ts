@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ApiClientError, createApiClient } from '../src/client';
+import { ApiClientError, createApiClient, createKeyKeeper } from '../src/client';
 
 const respond = (status: number, body: string, contentType = 'application/json') =>
   (async () => new Response(body, { status, headers: { 'Content-Type': contentType } })) as unknown as typeof fetch;
@@ -24,5 +24,22 @@ describe('createApiClient response parsing (F-908 P8)', () => {
     const err = await api.get('/a').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiClientError);
     expect(err).toMatchObject({ status: 502, error: { code: 'INTERNAL', message: 'Unexpected response from the server. Try again.' } });
+  });
+});
+
+describe('createKeyKeeper', () => {
+  it('keeps the key for the same content, so a retry after a lost reply is recognised', () => {
+    const keys = createKeyKeeper();
+    expect(keys.keyFor({ utr: 'A1', amount: 500 })).toBe(keys.keyFor({ utr: 'A1', amount: 500 }));
+  });
+  it('gives edited content a new key, so a corrected payment is never answered with the earlier result', () => {
+    const keys = createKeyKeeper();
+    expect(keys.keyFor({ utr: 'A1' })).not.toBe(keys.keyFor({ utr: 'A2' }));
+  });
+  it('starts again after reset, so the same remark can be added twice on purpose', () => {
+    const keys = createKeyKeeper();
+    const first = keys.keyFor('same');
+    keys.reset();
+    expect(keys.keyFor('same')).not.toBe(first);
   });
 });
