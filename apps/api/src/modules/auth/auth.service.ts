@@ -177,9 +177,16 @@ export class AuthService {
     const rt = await this.prisma.client.refreshToken.findUnique({ where: { tokenHash }, include: { session: { include: { user: true } } } });
     if (!rt) throw new AppError('AUTH_INVALID_TOKEN', 'Session is not valid. Please log in again.', undefined, 'LOGIN_AGAIN');
     // ADR-015: claim the token atomically — of two concurrent requests with the same token only one rotates normally
-    const claimed = rt.usedAt ? 0 : (await this.prisma.client.refreshToken.updateMany({ where: { id: rt.id, usedAt: null }, data: { usedAt: new Date() } })).count;
+    // F-830: claim, successor and link are saved together, or a failure in between leaves a used token without a successor
+    const usable = !rt.usedAt && !rt.session.revokedAt && rt.expiresAt.getTime() >= Date.now() && !['DEACTIVATED', 'BLOCKED'].includes(rt.session.user.status);
+    const rotated = usable
+      ? await this.prisma.client.$transaction(async (tx) => {
+          const claim = await tx.refreshToken.updateMany({ where: { id: rt.id, usedAt: null }, data: { usedAt: new Date() } });
+          return claim.count ? this.issueRefresh(rt.sessionId, rt.familyId, rt.id, tx) : null;
+        })
+      : null;
     let grace = false;
-    if (!claimed) {
+    if (!rotated && (usable || rt.usedAt)) {
       // Already used. A retry of a refresh whose response was lost (or a concurrent twin) is benign only while the
       // token was used moments ago and its successor was never used; anything else is reuse → revoke (REQ-21 §21.5).
       const used = await this.prisma.client.refreshToken.findUniqueOrThrow({ where: { id: rt.id }, select: { usedAt: true, replacedById: true } });
@@ -197,7 +204,7 @@ export class AuthService {
     if (rt.expiresAt.getTime() < Date.now() || rt.session.revokedAt) throw new AppError('AUTH_SESSION_REVOKED', 'Session expired. Please log in again.', undefined, 'LOGIN_AGAIN');
 
     // normal rotation links the successor; a grace retry gets a sibling in the same family and leaves the chain as is
-    const newRaw = await this.issueRefresh(rt.sessionId, rt.familyId, grace ? undefined : rt.id);
+    const newRaw = rotated ?? (await this.issueRefresh(rt.sessionId, rt.familyId));
     if (grace) await this.audit.record({ action: 'auth.refresh.grace', entityType: 'Session', entityId: rt.sessionId, actor: { userId: user.id, role: user.role } });
     await this.prisma.client.session.update({ where: { id: rt.sessionId }, data: { lastSeenAt: new Date() } });
     const accessMinutes = this.config.getInt('auth.accessTokenMinutes') ?? 15;
@@ -251,14 +258,14 @@ export class AuthService {
     return { userId: user.id, role, status: user.status, sessionId, permissions: ROLE_PERMISSIONS[role], teamUserIds, referralUserIds, reportingParentUserId };
   }
 
-  private async issueRefresh(sessionId: string, familyId: string | null, replacesId?: string): Promise<string> {
+  private async issueRefresh(sessionId: string, familyId: string | null, replacesId?: string, db: Pick<PrismaService['client'], 'refreshToken'> = this.prisma.client): Promise<string> {
     const raw = this.crypto.randomToken();
     const days = this.config.getInt('auth.refreshTokenDays') ?? 30;
-    const created = await this.prisma.client.refreshToken.create({
+    const created = await db.refreshToken.create({
       data: { sessionId, tokenHash: this.crypto.hashToken(raw), familyId: familyId ?? sessionId, expiresAt: new Date(Date.now() + days * 86_400_000) },
     });
     // usedAt was set by the atomic claim in refresh(); this only links the successor
-    if (replacesId) await this.prisma.client.refreshToken.update({ where: { id: replacesId }, data: { replacedById: created.id } });
+    if (replacesId) await db.refreshToken.update({ where: { id: replacesId }, data: { replacedById: created.id } });
     return raw;
   }
 

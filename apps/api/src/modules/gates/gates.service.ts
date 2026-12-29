@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { PrismaService } from '../../infra/prisma/prisma.service';
-import { AccessPolicyService } from '../access-policy/access-policy.service';
+import { AccessPolicyService, type NetworkEvaluation } from '../access-policy/access-policy.service';
 
 /**
  * F-111: gates computed from persisted state at request time (ADR-004). Jobs only materialise
@@ -17,14 +17,20 @@ export class GatesService {
   ) {}
 
   async compute(actor: Pick<Actor, 'userId' | 'role' | 'status'>, ip: string): Promise<Gates> {
+    return (await this.evaluate(actor, ip)).gates;
+  }
+
+  /** The gates plus the network check behind them, so the guard does not ask the database for it a second time. */
+  async evaluate(actor: Pick<Actor, 'userId' | 'role' | 'status'>, ip: string): Promise<{ gates: Gates; network: NetworkEvaluation }> {
     const [training, network, onboarding] = await Promise.all([this.training(actor), this.accessPolicy.evaluate(actor, ip), this.onboarding(actor)]);
     const active = actor.status === 'ACTIVE' || actor.status === 'PENDING_ONBOARDING';
-    return {
+    const gates = {
       account: { active, reason: active ? null : actor.status },
       training,
       network: { required: network.required, allowed: network.allowed, reason: network.required ? network.reason : null },
       onboarding,
     };
+    return { gates, network };
   }
 
   private async training(actor: Pick<Actor, 'userId' | 'role'>): Promise<Gates['training']> {

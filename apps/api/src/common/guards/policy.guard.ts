@@ -25,7 +25,7 @@ export class PolicyGuard implements CanActivate {
     const actor = req.actor;
     if (!actor) throw new AppError('AUTH_REQUIRED', 'Please log in.');
     const ip = RequestContextStore.get()?.ip ?? '0.0.0.0';
-    const g = await this.gates.compute(actor, ip);
+    const { gates: g, network: ev } = await this.gates.evaluate(actor, ip);
 
     if (required.includes('training') && g.training.required && !g.training.passed) {
       const reason = g.training.reason;
@@ -38,7 +38,6 @@ export class PolicyGuard implements CanActivate {
       throw new AppError('GATE_TRAINING_BLOCKED', msg, { training: g.training }, reason === 'IN_PROGRESS' ? 'COMPLETE_TRAINING' : reason === 'DEADLINE_PASSED' ? 'CONTACT_MANAGER' : 'CONTACT_ADMIN');
     }
     if (required.includes('network') && g.network.required) {
-      const ev = await this.accessPolicy.evaluate(actor, ip);
       await this.accessPolicy.recordEvent(actor.userId, ip, ev, `${req.method} ${req.path}`, req.header('x-network-ssid-hint'));
       if (!ev.allowed) {
         throw new AppError(

@@ -1,7 +1,7 @@
-/** Query parameters whose values never reach logs (F-908 S6: e.g. the Exotel webhook `?token=`). */
-export const SECRET_QUERY_KEY = /^(.*token|.*secret|signature|sig|otp|code|password|api[_-]?key|key)$/i;
+/** Query parameters whose values never reach logs (F-908 S6: e.g. the Exotel webhook `?token=`; F-830: people search by a customer's name or mobile). */
+export const SECRET_QUERY_KEY = /^(q|search|name|.*mobile|.*phone|.*token|.*secret|signature|sig|otp|code|password|api[_-]?key|key)$/i;
 
-/** Request URL for logs: the path, plus the query string with secret-looking values replaced. */
+/** Request URL for logs: the path, plus the query string with secret or personal values replaced. */
 export function loggableUrl(url: string | undefined): string {
   if (!url) return '';
   const q = url.indexOf('?');
