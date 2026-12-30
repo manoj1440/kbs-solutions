@@ -160,7 +160,7 @@ describe('OTP_PROVIDER=msg91 boot validation', () => {
   });
 
   it('schema: console stays the default, unknown providers and a host with a scheme or path are refused', () => {
-    const base = { DATABASE_URL: 'postgresql://x', JWT_ACCESS_SECRET: 'a'.repeat(32), JWT_REFRESH_SECRET: 'b'.repeat(32), DATA_ENCRYPTION_KEY: 'c'.repeat(44) };
+    const base = { DATABASE_URL: 'postgresql://x', JWT_ACCESS_SECRET: 'a'.repeat(32), DATA_ENCRYPTION_KEY: 'c'.repeat(44) };
     const d = EnvSchema.parse(base);
     expect(d.OTP_PROVIDER).toBe('console');
     expect(d.MSG91_HOST).toBe('control.msg91.com');

@@ -535,7 +535,6 @@ describe('KYC_PROVIDER / PAN_PROVIDER = cashfree boot validation', () => {
     const base = {
       DATABASE_URL: 'postgresql://x',
       JWT_ACCESS_SECRET: 'a'.repeat(32),
-      JWT_REFRESH_SECRET: 'b'.repeat(32),
       DATA_ENCRYPTION_KEY: 'c'.repeat(44),
     };
     const d = EnvSchema.parse(base);

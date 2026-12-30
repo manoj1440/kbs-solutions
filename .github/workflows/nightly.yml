@@ -9,7 +9,6 @@ on:
 env:
   REDIS_URL: redis://localhost:6379
   JWT_ACCESS_SECRET: ci-access-secret-ci-access-secret-1234
-  JWT_REFRESH_SECRET: ci-refresh-secret-ci-refresh-secret-12
   DATA_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
   OTP_PROVIDER: console
   OTP_DEV_MASTER_CODE: '000000'

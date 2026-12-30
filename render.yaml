@@ -32,7 +32,6 @@ services:
       - key: REDIS_URL
         fromService: { type: keyvalue, name: kbs-solutions-redis, property: connectionString }
       - { key: JWT_ACCESS_SECRET, generateValue: true }
-      - { key: JWT_REFRESH_SECRET, generateValue: true }
       - { key: OTP_PEPPER, generateValue: true }
       # Render generates a random base64 256-bit value once; copy it from the dashboard into a password manager —
       # losing it makes encrypted PAN/bank fields unreadable

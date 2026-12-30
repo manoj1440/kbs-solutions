@@ -54,7 +54,7 @@ if (verificationKeys.size && profile === 'production') check('api-env', 'CASHFRE
 if (env.KYC_PROVIDER === 'cashfree') check('api-env', 'API_PUBLIC_URL is https (DigiLocker redirect, KYC_PROVIDER=cashfree)', /^https:\/\//.test(env.API_PUBLIC_URL ?? ''), 'Cashfree refuses a redirect URL that is not https');
 check('api-env', 'malware scanning on (SCAN_PROVIDER=clamav)', env.SCAN_PROVIDER === 'clamav', env.SCAN_PROVIDER);
 check('api-env', 'object storage (STORAGE_PROVIDER=s3)', env.STORAGE_PROVIDER === 's3', env.STORAGE_PROVIDER);
-for (const k of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'OTP_PEPPER']) check('api-env', `${k} is set and not a placeholder`, env[k] && env[k].length >= 32 && !/change-me|ci-|test-/.test(env[k]));
+for (const k of ['JWT_ACCESS_SECRET', 'OTP_PEPPER']) check('api-env', `${k} is set and not a placeholder`, env[k] && env[k].length >= 32 && !/change-me|ci-|test-/.test(env[k]));
 check('api-env', 'DATA_ENCRYPTION_KEY is not the dev/test key', env.DATA_ENCRYPTION_KEY && env.DATA_ENCRYPTION_KEY !== 'MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=');
 check('api-env', 'API connects as the non-owner kbs_app role (F-903)', /\/\/kbs_app[:@]/.test(env.DATABASE_URL ?? ''), 'see DOCS/runbooks/03-production-database.md');
 check('api-env', 'long jobs go to the worker queue (JOBS_DISPATCH unset or queue, F-508)', !env.JOBS_DISPATCH || env.JOBS_DISPATCH === 'queue', env.JOBS_DISPATCH);

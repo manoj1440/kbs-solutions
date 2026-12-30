@@ -30,7 +30,6 @@ export const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_ACCESS_SECRET: z.string().min(32),
-  JWT_REFRESH_SECRET: z.string().min(32),
   DATA_ENCRYPTION_KEY: z.string().min(40), // base64 of 32 bytes
   OTP_PEPPER: z.string().min(8).default('dev-pepper-change-me'), // production refuses the default (assertProductionProviders)
   /** `console` prints the code to the log (dev only). `msg91` sends a real SMS — runbook 07. */
