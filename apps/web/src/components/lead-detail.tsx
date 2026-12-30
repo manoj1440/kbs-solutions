@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { FileClock, Hash, Landmark, MessageSquareText, UserRound, Wallet } from 'lucide-react';
 
 import { CreditCardArt } from '@/components/card-art';
+import { CorrectBankMatch } from '@/components/correct-bank-match';
 import type { EntitlementDto } from '@/components/entitlements-table';
 import { LeadHistoryTable } from '@/components/lead-history-table';
 import { type FollowUpDto, LeadOps, type RemarkDto } from '@/components/lead-ops';
@@ -133,6 +134,11 @@ export async function LeadDetail({ id, backHref }: { id: string; backHref: strin
                   <span className="text-muted-foreground">{l.bankReference.label}</span>
                 )}
               </div>
+              {showMis ? (
+                <div className="mt-3 grid justify-items-start gap-2 empty:hidden">
+                  <CorrectBankMatch leadId={l.id} confirmed={l.bankReference.status === 'VERIFIED_BY_MIS_MATCH'} />
+                </div>
+              ) : null}
               {earlier.length ? <p className="mt-2 text-xs text-muted-foreground">Earlier: {earlier.map((r) => `${r.value} (${formatDateTime(r.at)})`).join(' · ')}</p> : null}
             </div>
             {!showMis ? null : l.bankStatus.raw ? (
