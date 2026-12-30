@@ -40,7 +40,7 @@ The owner asked on 2026-12-29 for one more audit of the complete system, so that
 
 ## Left open
 
-- Exotel: state of a call Exotel does not know, matching by custom field, and stale calls. Needs real calls; Exotel refused KBS's login (401) on 2026-12-19.
+- Exotel: state of a call Exotel does not know, matching by custom field, and stale calls. Needs real calls. The login Exotel refused (401) on 2026-12-19 went to `api.in.exotel.com`; the account is in Singapore, so `EXOTEL_HOST` on Render became `api.exotel.com` on 2026-12-30. The key and token are not proven until the first call. The owner still has to finish Exotel's business verification and clear the negative credits of the trial account.
 - No retry when a recording download fails; the provider's id is kept.
 - No screen to undo a wrongly matched reference once it has a payout.
 - A lifted do-not-contact entry leaves the customer hidden from the calling queue.

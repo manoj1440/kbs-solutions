@@ -12,6 +12,7 @@
   - **Tests:** API e2e 254, web e2e 134 passed and 2 skipped; unit, database, type and lint checks pass.
   - **Live check:** a 30-row bank sheet ran in the background and moved one lead without touching its paid payouts. It showed two web faults, now fixed: the upload page stuck on "Updating leads", and a page with an ended session asking for a token every minute.
   - **Sign-out after a laptop sleeps (2026-12-30):** pages nobody is looking at no longer renew the session. Not yet confirmed with a real closed lid. The 30-second rule of ADR-015 is unchanged; loosening it is an owner decision.
+  - **Exotel (2026-12-30):** `EXOTEL_HOST` on Render corrected to `api.exotel.com`. Calls still need Exotel's business verification and a positive balance (owner), then one real call as the check.
   - **By 2027-01-12:** the app download link expires; build again or host the file.
   - **Once, cause not proven:** in one run the first request of `audit-dashboard` got a 404 while packages were being rebuilt in parallel. The same quarter passed twice afterwards.
   - **Owner:** the blockers for real customers are in runbook 08 and `pnpm release:check`.
@@ -40,7 +41,7 @@
 - **Session 36 (owner request): Telecaller and Advisor accounts checked on the live Android app.** The main screens of both were opened and read by element positions (they block screenshots on purpose): aligned, nothing cut off.
   - **Fixed, `9828076` (API):** a failed call showed the provider's raw error, with a host and a setting name, to Telecallers and Managers. They now get a plain sentence; the Admin keeps the original (F-309). Covered by unit and e2e tests; not seen on a Telecaller's screen since the fix.
   - **Fixed, `f64849c` (app update for 0.3.0):** a paid lead no longer says its amount shows once paid; role, identity, PAN and employment read as words. CI green and the update is published, but it was not seen on the device: the Mac was asleep, so the emulator had no network.
-  - **Open, owner:** Exotel refused KBS's login (401) on a live call on 2026-12-19 at 11:04. Compare `EXOTEL_HOST` and the Exotel keys on Render with the Exotel dashboard. No call was made in this check.
+  - **Host corrected in session 38:** Exotel refused KBS's login (401) on a live call on 2026-12-19 at 11:04. No call was made in this check.
   - **Not tried:** Call, saving an outcome, creating a lead, "Share my code".
 
 - **Session 35 (F-828, owner request): cleaner layouts, cards, tables and rows for every role, web and app.** Problems found, rules and checks: `DOCS/features/F-828-cleaner-layouts.md`.
