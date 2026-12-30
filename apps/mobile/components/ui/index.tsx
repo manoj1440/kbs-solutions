@@ -313,6 +313,8 @@ export function Button({
   return (
     <PressableScale
       accessibilityRole="button"
+      // needed: without a label Android keeps reading only "busy" after loading ends
+      accessibilityLabel={title}
       accessibilityState={{ disabled: !!disabled, busy: !!loading }}
       disabled={disabled || loading}
       className={cx(buttonVariants({ variant, size }), off && !flat && 'opacity-45', className)}
