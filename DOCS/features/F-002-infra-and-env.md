@@ -5,7 +5,7 @@
 
 ## Scope
 - `docker/docker-compose.yml`: `postgres:16` (db `kbs`, user `kbs`, volume), `redis:7`, `minio` (+ `minio/mc` init container creating buckets `kbs-private`), healthchecks.
-- `.env.example` for `apps/api`, `packages/db`, `apps/web`, `apps/mobile` with **every** variable documented inline: `DATABASE_URL`, `REDIS_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `DATA_ENCRYPTION_KEY` (32-byte base64), `S3_*`, `OTP_PROVIDER=console`, `OTP_DEV_MASTER_CODE`, `BOOTSTRAP_ADMIN_MOBILE`, `BOOTSTRAP_ADMIN_NAME`, `WEB_ORIGIN`, `API_PORT=4000`, `WORKER_MODE`, `TZ=UTC`.
+- `.env.example` for `apps/api`, `packages/db`, `apps/web`, `apps/mobile` with **every** variable documented inline: `DATABASE_URL`, `REDIS_URL`, `JWT_ACCESS_SECRET`, `DATA_ENCRYPTION_KEY` (32-byte base64), `S3_*`, `OTP_PROVIDER=console`, `OTP_DEV_MASTER_CODE`, `BOOTSTRAP_ADMIN_MOBILE`, `BOOTSTRAP_ADMIN_NAME`, `WEB_ORIGIN`, `API_PORT=4000`, `WORKER_MODE`, `TZ=UTC`.
 - Root scripts `infra:up` / `infra:down` / `infra:reset`.
 
 ## Acceptance criteria

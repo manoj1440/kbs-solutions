@@ -10,7 +10,7 @@ this repository (it is public) — only the place that holds them. Setup steps: 
 | API (Render) | https://kbs-solutions-api.onrender.com/api/v1 — health: `/api/v1/health` (shows the deployed `commit`) |
 | Web → API proxy | https://kbs-solutions-eta.vercel.app/api/v1/* (same API, first-party cookies) |
 | App version policy (public) | https://kbs-solutions-api.onrender.com/api/v1/app/version |
-| Staging APK 0.3.0 (current) | https://expo.dev/artifacts/eas/UCKihLtYuqh1CbCKwXXkpVDrHxvJ7W9tQPHRv6oP0Bc.apk (EAS build `ed6d7704`). **Expo deletes it on 2027-01-02** (builds are kept for 14 days): before then, host the file elsewhere or build again, and update `app.android.downloadUrl` |
+| Staging APK 0.3.0 (current) | https://github.com/manoj1440/kbs-solutions/releases/download/app-v0.3.0/kbs-solutions-0.3.0.apk (GitHub release `app-v0.3.0`, EAS build 18). It does not expire, but it works only while this repository is public |
 | CI/CD runs | https://github.com/manoj1440/kbs-solutions/actions |
 
 ## Where each piece runs
@@ -52,7 +52,6 @@ Native app changes: bump `version` in `apps/mobile/app.json`, run **Mobile build
 | `DATABASE_URL` | `postgresql://postgres.wmbmlvaivnfokisweiul:<password>@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres` | **secret** (password) — Render dashboard; password in the owner's password manager / Supabase *Reset database password* |
 | `REDIS_URL` | from `kbs-solutions-redis` | internal, set by Render |
 | `JWT_ACCESS_SECRET` | generated | **secret** — Render-generated |
-| `JWT_REFRESH_SECRET` | generated | **secret** — Render-generated |
 | `OTP_PEPPER` | generated | **secret** — Render-generated |
 | `DATA_ENCRYPTION_KEY` | generated (base64, 32 bytes) | **secret** — Render-generated; **copy to a password manager** (losing it = encrypted PAN/bank fields unreadable) |
 | `OTP_PROVIDER` | `console` | — |
@@ -96,7 +95,7 @@ Native app changes: bump `version` in `apps/mobile/app.json`, run **Mobile build
 | Key | Value |
 |---|---|
 | `app.android.minVersion` | `0.3.0` since 2026-12-19 (older installs see "Update required") |
-| `app.android.downloadUrl` | the 0.3.0 APK link above (stops working on 2027-01-02) |
+| `app.android.downloadUrl` | the 0.3.0 APK link above |
 | `app.android.latestVersion` | unset |
 
 ## Reset staging data (keep only the Admin + seed)

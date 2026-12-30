@@ -2,7 +2,13 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-30, session 39)
+## Current state (as of 2026-12-30, session 40)
+
+- **Session 40 (F-832, owner request): the items the audit left open that need no owner decision.** Rules: `DOCS/features/F-832-audit-leftovers.md`.
+  - **Calling:** lifting do-not-contact brings the customer back to the calling list; failed recording downloads are tried again every hour for 3 days.
+  - **Web:** the session page waits for a sleeping server instead of saying KBS cannot be reached; the Managers report reads all teams at once.
+  - **App:** the download link is now a GitHub release and does not expire while the repository is public.
+  - **Tests:** API e2e 271 passed, web e2e 142 passed and 2 skipped; type and lint checks pass. No migration.
 
 - **Session 39 (F-831, owner request): the Admin can correct a wrong bank match from the lead page.** Rules: `DOCS/features/F-831-correct-bank-match.md`.
   - **What it does:** takes the bank application off the wrong lead, cancels its unpaid payouts, and gives status and payout to the right lead when its KBS Lead ID is entered. The window shows every change first; a reason is required and audited.
@@ -20,7 +26,6 @@
   - **Live check:** a 30-row bank sheet ran in the background and moved one lead without touching its paid payouts. It showed two web faults, now fixed: the upload page stuck on "Updating leads", and a page with an ended session asking for a token every minute.
   - **Sign-out after a laptop sleeps (2026-12-30):** pages nobody is looking at no longer renew the session. Not yet confirmed with a real closed lid. The 30-second rule of ADR-015 is unchanged; loosening it is an owner decision.
   - **Exotel (2026-12-30):** `EXOTEL_HOST` on Render corrected to `api.exotel.com`. Calls still need Exotel's business verification and a positive balance (owner), then one real call as the check.
-  - **By 2027-01-12:** the app download link expires; build again or host the file.
   - **Once, cause not proven:** in one run the first request of `audit-dashboard` got a 404 while packages were being rebuilt in parallel. The same quarter passed twice afterwards.
   - **Owner:** the blockers for real customers are in runbook 08 and `pnpm release:check`.
 

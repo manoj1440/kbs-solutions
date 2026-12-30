@@ -41,13 +41,13 @@ The owner asked on 2026-12-29 for one more audit of the complete system, so that
 ## Left open
 
 - Exotel: state of a call Exotel does not know, matching by custom field, and stale calls. Needs real calls. The login Exotel refused (401) on 2026-12-19 went to `api.in.exotel.com`; the account is in Singapore, so `EXOTEL_HOST` on Render became `api.exotel.com` on 2026-12-30. The key and token are not proven until the first call. The owner still has to finish Exotel's business verification and clear the negative credits of the trial account.
-- No retry when a recording download fails; the provider's id is kept.
+- ~~No retry when a recording download fails; the provider's id is kept.~~ Done in F-832.
 - ~~No screen to undo a wrongly matched reference once it has a payout.~~ Built in F-831 for payouts that are not paid yet.
-- A lifted do-not-contact entry leaves the customer hidden from the calling queue.
-- The Managers report still reads the figures of each Manager separately.
-- `JWT_REFRESH_SECRET` is required by the environment check but not used.
+- ~~A lifted do-not-contact entry leaves the customer hidden from the calling queue.~~ Done in F-832.
+- ~~The Managers report still reads the figures of each Manager separately.~~ Done in F-832.
+- ~~`JWT_REFRESH_SECRET` is required by the environment check but not used.~~ Done in F-832.
 - A renewal whose reply is lost still ends the session when the old token returns after 30 seconds (ADR-015). It happened live on 2026-12-30 after a laptop slept: macOS wakes for about 5 seconds at a time, which fits a renewal cut off half way; the lost request itself was not captured. Hidden pages no longer renew, which should prevent most cases; this is tested with a simulated hidden page, not yet with a real closed lid. Accepting the old token for longer while its successor is unused would remove the rest, but a stolen token would then also work for longer: an owner decision.
-- The app download link in the settings expires on 2027-01-12 (build 0.3.0 (18)). It needs a new build or a permanent home before then.
+- ~~The app download link in the settings expires on 2027-01-12 (build 0.3.0 (18)). It needs a new build or a permanent home before then.~~ Done in F-832.
 - Owner decisions and providers: runbook 08 and `pnpm release:check`.
 
 ## Checks
