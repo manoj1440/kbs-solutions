@@ -144,6 +144,7 @@ export function LiftButton({ id }: { id: string }) {
         placeholder="Reason (recorded)"
         autoFocus
       />
+      <p className="text-xs text-muted-foreground">The customer goes back to the calling list, unless they had already declined or the record was closed.</p>
       <div className="flex gap-1">
         <Button
           size="sm"

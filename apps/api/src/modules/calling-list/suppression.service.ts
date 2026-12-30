@@ -11,6 +11,19 @@ import { FilesService } from '../files/files.service';
 
 type Db = Pick<PrismaService['client'], 'contactSuppression' | 'callingRecord'>;
 
+/**
+ * What lifting do-not-contact does to one calling record. Suppressing overwrites the reason a record was hidden, so the
+ * record's own state decides: only a customer who was hidden by do-not-contact alone comes back to the calling queue.
+ */
+function afterLift(c: { hiddenReason: string | null; reviewStatus: string; restrictedAt: Date | null; interactionStatus: string; outcomes: { doNotContact: boolean }[] }) {
+  if (!c.hiddenReason?.startsWith('SUPPRESSED:') || c.reviewStatus === 'EXCLUDED' || c.restrictedAt) return {};
+  const finished = c.interactionStatus === 'DECLINED' || c.interactionStatus === 'COMPLETED';
+  if (!finished) return { hiddenAt: null, hiddenReason: null };
+  // the "do not contact" answer itself closed the record: the customer changed their mind, so there is someone to call again
+  if (c.outcomes[0]?.doNotContact) return { hiddenAt: null, hiddenReason: null, interactionStatus: 'FOLLOW_UP' as const };
+  return { hiddenReason: c.interactionStatus === 'DECLINED' ? 'DECLINED' : 'COMPLETED_NO_FURTHER' }; // closed for its own reason
+}
+
 /** F-306: do-not-contact suppression keyed on E.164 mobile (REQ-08 §8.6, REQ-21 §21.2). Never deletes records. */
 @Injectable()
 export class SuppressionService {
@@ -99,10 +112,21 @@ export class SuppressionService {
     const s = await this.prisma.client.contactSuppression.findUnique({ where: { id } });
     if (!s) throw AppError.notFound('Suppression');
     if (s.liftedAt) return { id, liftedAt: s.liftedAt };
-    const r = await this.prisma.client.contactSuppression.update({ where: { id }, data: { liftedAt: new Date(), liftedByUserId: actor.userId, liftReason: reason } });
-    // Records stay hidden; the Manager/Admin re-surfaces them deliberately (F-307 unhide) — lifting never re-queues automatically.
-    await this.prisma.client.callingRecord.updateMany({ where: { mobile: s.mobile, suppressed: true }, data: { suppressed: false } });
-    RequestContextStore.audit({ entityId: id, before: { liftedAt: null }, after: { liftedAt: r.liftedAt }, reason });
-    return { id, liftedAt: r.liftedAt };
+    const { liftedAt, backInQueue } = await this.prisma.client.$transaction(async (tx) => {
+      const r = await tx.contactSuppression.update({ where: { id }, data: { liftedAt: new Date(), liftedByUserId: actor.userId, liftReason: reason } });
+      const records = await tx.callingRecord.findMany({
+        where: { mobile: s.mobile, suppressed: true },
+        select: { id: true, hiddenReason: true, reviewStatus: true, restrictedAt: true, interactionStatus: true, outcomes: { orderBy: { at: 'desc' }, take: 1, select: { doNotContact: true } } },
+      });
+      let backInQueue = 0;
+      for (const c of records) {
+        const back = afterLift(c);
+        if (back.hiddenAt === null) backInQueue++;
+        await tx.callingRecord.update({ where: { id: c.id }, data: { suppressed: false, ...back } });
+      }
+      return { liftedAt: r.liftedAt, backInQueue };
+    });
+    RequestContextStore.audit({ entityId: id, before: { liftedAt: null }, after: { liftedAt, backInQueue }, reason });
+    return { id, liftedAt, backInQueue };
   }
 }

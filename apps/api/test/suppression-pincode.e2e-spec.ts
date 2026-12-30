@@ -53,6 +53,36 @@ describe('F-306 suppression / F-304 pincode master', () => {
     expect(await prisma.callingRecord.findUniqueOrThrow({ where: { id: rec.id } })).toMatchObject({ suppressed: true, hiddenReason: 'SUPPRESSED:DND_LIST' });
   });
 
+  it('F-832: lifting do-not-contact brings back only customers hidden by do-not-contact alone', async () => {
+    const admin = await loginAs(app, prisma, ADMIN_MOBILE);
+    const adminId = (await prisma.user.findFirstOrThrow({ where: { role: 'ADMIN' } })).id;
+    const file = await prisma.storedFile.create({ data: { bucket: 'b', key: `lift-${idem()}`, sha256: 'x', originalName: 'c.xlsx', contentType: 'text/csv', sizeBytes: 1, purpose: 'CUSTOMER_LIST', uploadedByUserId: adminId } });
+    const batch = await prisma.customerImportBatch.create({ data: { publicRef: `KBS-B-LFT${Date.now()}`, fileId: file.id, uploaderUserId: adminId, checksum: idem() } });
+    const hidden = (reason: string) => ({ hiddenAt: new Date(), hiddenReason: reason });
+    const mk = (n: number, data: object) => prisma.callingRecord.create({ data: { batchId: batch.id, sourceRowNumber: n, fullName: `Lift ${n}`, mobile: '+919333000001', pincode: '302001', ...data } });
+    const answered = (callingRecordId: string, doNotContact: boolean) => prisma.callOutcome.create({ data: { callingRecordId, telecallerUserId: adminId, outcome: 'DECLINED', doNotContact } });
+    const fresh = await mk(1, {});
+    const askedOnCall = await mk(2, { interactionStatus: 'DECLINED', ...hidden('DECLINED') });
+    await answered(askedOnCall.id, true);
+    const declined = await mk(3, { interactionStatus: 'DECLINED', ...hidden('DECLINED') });
+    await answered(declined.id, false);
+    const completed = await mk(4, { interactionStatus: 'COMPLETED', ...hidden('COMPLETED_NO_FURTHER') });
+    const excluded = await mk(5, { reviewStatus: 'EXCLUDED', ...hidden('EXCLUDED_BY_ADMIN') });
+    const restricted = await mk(6, { restrictedAt: new Date(), ...hidden('RETENTION_RESTRICTED') });
+    const add = await request(app.getHttpServer()).post('/api/v1/suppressions').set(auth(admin.accessToken)).set('idempotency-key', idem()).send({ mobile: '9333000001', reason: 'CUSTOMER_REQUEST' }).expect(201);
+    expect(await prisma.callingRecord.count({ where: { mobile: '+919333000001', suppressed: true, hiddenAt: { not: null } } })).toBe(6);
+    const r = await request(app.getHttpServer()).post(`/api/v1/suppressions/${add.body.data.id}/lift`).set(auth(admin.accessToken)).send({ reason: 'customer opted back in' }).expect(201);
+    expect(r.body.data.backInQueue).toBe(2);
+    expect(await prisma.callingRecord.count({ where: { mobile: '+919333000001', suppressed: true } })).toBe(0);
+    const now = (id: string) => prisma.callingRecord.findUniqueOrThrow({ where: { id } });
+    expect(await now(fresh.id)).toMatchObject({ hiddenAt: null, hiddenReason: null, interactionStatus: 'UNTOUCHED' });
+    expect(await now(askedOnCall.id)).toMatchObject({ hiddenAt: null, hiddenReason: null, interactionStatus: 'FOLLOW_UP' });
+    expect(await now(declined.id)).toMatchObject({ hiddenAt: expect.any(Date), hiddenReason: 'DECLINED', interactionStatus: 'DECLINED' });
+    expect(await now(completed.id)).toMatchObject({ hiddenAt: expect.any(Date), hiddenReason: 'COMPLETED_NO_FURTHER' });
+    expect((await now(excluded.id)).hiddenAt).not.toBeNull();
+    expect((await now(restricted.id)).hiddenAt).not.toBeNull();
+  });
+
   it('pincode master import resolves city/state; unknown pincode → resolved=false (Location unavailable)', async () => {
     const admin = await loginAs(app, prisma, ADMIN_MOBILE);
     const csv = Buffer.from('CircleName,OfficeName,Pincode,District,StateName\nRajasthan,Jaipur GPO,302001,Jaipur,Rajasthan\nRajasthan,MI Road,302001,Jaipur,Rajasthan\nDelhi,Connaught Place,110001,Central Delhi,Delhi\nX,Bad,ABC,Bad,Bad\n');
