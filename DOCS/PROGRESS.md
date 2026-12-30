@@ -9,6 +9,7 @@
   - **Refused:** a payout already paid (REQ-18 §18.3), one in an open payout request, or a bank sheet being processed. Correcting a paid match is an owner decision.
   - **Also changed:** the apply no longer writes to a lead whose reference moved after matching; cancelled payouts are not listed as an earning on a lead.
   - **Tests:** API e2e 269, web e2e 140 passed and 2 skipped; unit, type and lint checks pass. No migration.
+  - **Live check:** the refusal for a paid lead is confirmed. A full correction is proven only by the automated tests.
 
 - **Session 38 (F-830, owner request): the whole system audited again and the confirmed faults fixed.** Rules and what is left open: `DOCS/features/F-830-system-audit.md`.
   - **Money:** late, mistyped and doubled bank references now end in the right payout, once; every new bank reversal after payment is reported.
