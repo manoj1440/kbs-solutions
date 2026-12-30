@@ -9,6 +9,7 @@
   - **Web:** the session page waits for a sleeping server instead of saying KBS cannot be reached; the Managers report reads all teams at once.
   - **App:** the download link is now a GitHub release and does not expire while the repository is public.
   - **Tests:** API e2e 271 passed, web e2e 142 passed and 2 skipped; type and lint checks pass. No migration.
+  - **Live check:** do-not-contact, the Managers report and the download link work. The recording retry needs a real call to be seen live.
 
 - **Session 39 (F-831, owner request): the Admin can correct a wrong bank match from the lead page.** Rules: `DOCS/features/F-831-correct-bank-match.md`.
   - **What it does:** takes the bank application off the wrong lead, cancels its unpaid payouts, and gives status and payout to the right lead when its KBS Lead ID is entered. The window shows every change first; a reason is required and audited.

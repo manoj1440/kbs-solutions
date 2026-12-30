@@ -20,3 +20,4 @@ Owner decisions and outside work: the 30-second rule of ADR-015, a bank reversal
 ## Checks
 
 - Type and lint checks pass. API e2e 271 passed, web e2e 142 passed and 2 skipped.
+- Live, 2026-12-30: on a made-up customer do-not-contact was added and lifted, and the customer is callable again. The live Managers report equals the Manager's own dashboard. The download link gives the 108 MB APK. The recording retry is proven by tests only: no real call has been made yet.
