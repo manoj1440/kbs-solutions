@@ -4,6 +4,9 @@ import request from 'supertest';
 
 import type { PrismaService } from '../src/infra/prisma/prisma.service';
 import { SuppressionService } from '../src/modules/calling-list/suppression.service';
+import { RETRY_RECORDINGS_JOB } from '../src/modules/calls/calls.service';
+import { MaintenanceProcessor } from '../src/modules/maintenance/maintenance.processor';
+import { TELEPHONY_PROVIDER, type TelephonyProvider } from '../src/providers/ports';
 
 import { ADMIN_MOBILE, auth, bootTestApp, idem, loginAs, resetDatabase, setupManagerAndTelecaller } from './helpers';
 
@@ -163,6 +166,35 @@ describe('F-309 calls / F-310 outcomes (CALL-01/02/04, CUST-04)', () => {
     await prisma.trainingEnrollment.update({ where: { telecallerUserId: other.telecallerId }, data: { status: 'PASSED', passedAt: new Date(), firstLoginAt: new Date() } });
     const ot = await loginAs(app, prisma, other.telecallerMobile);
     await api().post(`/api/v1/calling/records/${rec1}/outcomes`).set(auth(ot.accessToken)).set('idempotency-key', idem()).send({ outcome: 'COMPLETED_NO_FURTHER' }).expect(403);
+  });
+
+  it('F-832: a recording whose download failed is fetched again by the hourly job', async () => {
+    const provider = app.get<TelephonyProvider>(TELEPHONY_PROVIDER);
+    const run = () => app.get(MaintenanceProcessor).runMaintenance(RETRY_RECORDINGS_JOB);
+    const call = (providerCallId: string, data: object = {}) => prisma.callAttempt.create({ data: { callingRecordId: rec2, telecallerUserId: team.telecallerId, providerKey: provider.name, providerCallId, targetMobileMasked: '+91••••••0002', idempotencyKey: idem(), providerState: 'ENDED', connectedAt: new Date(), endedAt: new Date(), durationSec: 42, ...data } });
+    const a = await call('mock-retry-1');
+    const old = await call('mock-retry-2', { initiatedAt: new Date(Date.now() - 5 * 24 * 3_600_000) });
+    const refused = await call('mock-retry-3');
+    await prisma.callRecording.create({ data: { callAttemptId: old.id, status: 'FAILED', failureReason: 'RECORDING_DOWNLOAD_FAILED: x', providerRecordingId: 'https://rec.example/old.mp3' } });
+    await prisma.callRecording.create({ data: { callAttemptId: refused.id, status: 'FAILED', failureReason: 'RECORDING_DOWNLOAD_FAILED: EXOTEL_RECORDING_URL_REFUSED', providerRecordingId: 'http://rec.example/refused.mp3' } });
+    const fetchRecording = jest.fn().mockRejectedValue(new Error('timeout'));
+    provider.fetchRecording = fetchRecording;
+    try {
+      await api().post('/api/v1/webhooks/telephony/mock').send({ events: [{ providerCallId: 'mock-retry-1', type: 'RECORDING_AVAILABLE', recordingRef: 'https://rec.example/a.mp3', durationSec: 42 }] }).expect(200);
+      const rec = () => prisma.callRecording.findUniqueOrThrow({ where: { callAttemptId: a.id } });
+      expect(await rec()).toMatchObject({ status: 'FAILED', failureReason: 'RECORDING_DOWNLOAD_FAILED: timeout' });
+      expect(await run()).toEqual({ tried: 1, stored: 0 }); // the provider still fails: it stays failed and is tried again later
+      expect((await rec()).status).toBe('FAILED');
+      fetchRecording.mockResolvedValue({ body: Buffer.concat([Buffer.from('ID3'), Buffer.alloc(200)]), contentType: 'audio/mpeg' });
+      expect(await run()).toEqual({ tried: 1, stored: 1 });
+      expect(await rec()).toMatchObject({ status: 'AVAILABLE', fileId: expect.any(String), durationSec: 42, failureReason: null });
+      expect(await run()).toEqual({ tried: 0, stored: 0 });
+      expect(fetchRecording).toHaveBeenCalledTimes(3); // the event and two runs: never the old or the refused link
+    } finally {
+      delete provider.fetchRecording;
+      await prisma.callRecording.deleteMany({ where: { callAttemptId: { in: [a.id, old.id, refused.id] } } });
+      await prisma.callAttempt.deleteMany({ where: { id: { in: [a.id, old.id, refused.id] } } });
+    }
   });
 
   it('collision flag: interest on a mobile that also has an Advisor lead flags both, changes nothing else', async () => {

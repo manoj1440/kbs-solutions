@@ -1,5 +1,5 @@
 import { CALL_LIVE_WINDOW_MINUTES, type CallAttemptView, maskMobile, type RecordingStatusValue } from '@kbs/shared';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { callFailureText, recordingFailureText } from '../../common/call-failure';
@@ -12,15 +12,19 @@ import { AuditService } from '../audit/audit.service';
 import { SuppressionService } from '../calling-list/suppression.service';
 import { ConfigService } from '../config/config.service';
 import { FilesService } from '../files/files.service';
+import { MaintenanceProcessor } from '../maintenance/maintenance.processor';
 
 const RETRY_AFTER_MS = 5_000;
+const DOWNLOAD_FAILED = 'RECORDING_DOWNLOAD_FAILED';
+const RETRY_RECORDINGS_FOR_MS = 3 * 24 * 60 * 60_000;
+export const RETRY_RECORDINGS_JOB = 'calls.retryRecordings';
 
 /**
  * F-309: in-app call initiation through the telephony port. The customer's full number never leaves the server except to the
  * provider; clients only ever see the masked target. Provider-confirmed states are the only source of "connected" (REQ-16 §16.3).
  */
 @Injectable()
-export class CallsService {
+export class CallsService implements OnModuleInit {
   private readonly log = new Logger(CallsService.name);
 
   constructor(
@@ -31,7 +35,12 @@ export class CallsService {
     private readonly files: FilesService,
     @Inject(TELEPHONY_PROVIDER) private readonly telephony: TelephonyProvider,
     @Inject(ENV) private readonly env: Env,
+    private readonly maintenance: MaintenanceProcessor,
   ) {}
+
+  onModuleInit() {
+    this.maintenance.schedule(RETRY_RECORDINGS_JOB, { every: 60 * 60_000 }, () => this.retryRecordings());
+  }
 
   /** Idempotent per (actor, Idempotency-Key): the interceptor replays; this also guards against the same key hitting twice concurrently. */
   async initiate(actor: Actor, callingRecordId: string, idempotencyKey: string): Promise<CallAttemptView> {
@@ -140,10 +149,9 @@ export class CallsService {
         let fileId: string | null = null;
         if (this.telephony.fetchRecording && ev.recordingRef && /^https?:\/\//.test(ev.recordingRef)) {
           try {
-            const audio = await this.telephony.fetchRecording(ev.recordingRef);
-            fileId = (await this.files.storeSystemFile({ purpose: 'RECORDING', originalName: `call-${a.id}.mp3`, contentType: audio.contentType, body: audio.body })).id;
+            fileId = await this.storeRecording(a.id, ev.recordingRef);
           } catch (e) {
-            const reason = `RECORDING_DOWNLOAD_FAILED: ${(e as Error).message}`.slice(0, 200);
+            const reason = `${DOWNLOAD_FAILED}: ${(e as Error).message}`.slice(0, 200);
             await this.prisma.client.callRecording.upsert({ where: { callAttemptId: a.id }, create: { callAttemptId: a.id, status: 'FAILED', failureReason: reason, providerRecordingId: ev.recordingRef }, update: { status: 'FAILED', failureReason: reason, providerRecordingId: ev.recordingRef } }); // the link stays, so the audio can still be fetched
             return true;
           }
@@ -159,6 +167,44 @@ export class CallsService {
       default:
         return false;
     }
+  }
+
+  private async storeRecording(callId: string, recordingRef: string): Promise<string | null> {
+    if (!this.telephony.fetchRecording) return null;
+    const audio = await this.telephony.fetchRecording(recordingRef);
+    return (await this.files.storeSystemFile({ purpose: 'RECORDING', originalName: `call-${callId}.mp3`, contentType: audio.contentType, body: audio.body })).id;
+  }
+
+  /** CALL-02: hourly; fetches recordings again whose download failed. The provider's link was kept with the failure. */
+  async retryRecordings(now = new Date()): Promise<{ tried: number; stored: number }> {
+    if (!this.telephony.fetchRecording) return { tried: 0, stored: 0 };
+    // shortcut: no count of tries, the age of the call is the only limit; add a column if providers keep recordings longer
+    const rows = await this.prisma.client.callRecording.findMany({
+      where: {
+        status: 'FAILED',
+        failureReason: { startsWith: DOWNLOAD_FAILED, not: { contains: 'URL_REFUSED' } },
+        providerRecordingId: { startsWith: 'http' },
+        callAttempt: { providerKey: this.telephony.name, initiatedAt: { gte: new Date(now.getTime() - RETRY_RECORDINGS_FOR_MS) } },
+      },
+      select: { id: true, callAttemptId: true, providerRecordingId: true, callAttempt: { select: { durationSec: true } } },
+    });
+    // the other background jobs wait while this one runs, so each run is short and starts at a different recording
+    const start = rows.length ? Math.floor(now.getTime() / 3_600_000) % rows.length : 0;
+    const until = Date.now() + 60_000;
+    let tried = 0;
+    let stored = 0;
+    for (const r of [...rows.slice(start), ...rows.slice(0, start)]) {
+      if (Date.now() > until) break;
+      tried++;
+      try {
+        const fileId = await this.storeRecording(r.callAttemptId, r.providerRecordingId as string);
+        // only while it is still failed: the provider may have sent the recording again in the meantime
+        stored += (await this.prisma.client.callRecording.updateMany({ where: { id: r.id, status: 'FAILED' }, data: { status: 'AVAILABLE', fileId, retrievedAt: new Date(), durationSec: r.callAttempt.durationSec, failureReason: null } })).count;
+      } catch (e) {
+        this.log.warn(`recording of call ${r.callAttemptId} still not downloaded: ${(e as Error).message}`);
+      }
+    }
+    return { tried, stored };
   }
 
   /** Playback URL for Manager (team) / Admin only; every access is logged as a sensitive read (REQ-21 §21.1). */

@@ -110,7 +110,7 @@ export class ExotelTelephonyAdapter implements TelephonyProvider {
     // (`evilexotel.com` used to match); pre-signed bucket links are fetched without them.
     if (url.protocol !== 'https:') throw new Error('EXOTEL_RECORDING_URL_REFUSED');
     const headers: Record<string, string> = isExotelHost(url.hostname) ? { authorization: this.auth } : {};
-    const res = await fetch(url, { headers });
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) }); // a download that hangs would stop every other job
     if (!res.ok) throw new Error(`EXOTEL_RECORDING_${res.status}`);
     return { body: Buffer.from(await res.arrayBuffer()), contentType: res.headers.get('content-type') ?? 'audio/mpeg' };
   }

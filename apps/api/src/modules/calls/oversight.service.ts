@@ -13,6 +13,7 @@ import {
 import { Injectable } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
+import { callFailureText, recordingFailureText } from '../../common/call-failure';
 import { AppError } from '../../common/errors/app-error';
 import { Paginated } from '../../common/interceptors/response-envelope.interceptor';
 import { PrismaService } from '../../infra/prisma/prisma.service';
@@ -99,7 +100,7 @@ export class OversightService {
       c.callAttempt.count({ where: { ...calls, providerCallId: { not: null } } }),
       c.callAttempt.groupBy({ by: ['providerState'], where: calls, _count: { _all: true } }),
       c.callAttempt.aggregate({ where: connected, _count: { _all: true }, _sum: { durationSec: true } }),
-      c.callAttempt.groupBy({ by: ['failureReason'], where: { ...calls, failureReason: { not: null } }, _count: { _all: true }, orderBy: { _count: { failureReason: 'desc' } }, take: 5 }),
+      c.callAttempt.groupBy({ by: ['failureReason'], where: { ...calls, failureReason: { not: null } }, _count: { _all: true } }),
       c.callRecording.groupBy({ by: ['status'], where: { callAttempt: connected }, _count: { _all: true } }),
       c.shareAction.groupBy({ by: ['kind'], where: shares, _count: { _all: true } }),
       c.shareAction.groupBy({ by: ['channel', 'handoffResult', 'deliveryStatus'], where: shares, _count: { _all: true } }),
@@ -111,6 +112,11 @@ export class OversightService {
     ]);
     const rec = Object.fromEntries(recRows.map((x) => [x.status, x._count._all])) as Partial<Record<string, number>>;
     const connectedN = conn._count._all;
+    const perReason = new Map<string, number>(); // several provider reasons read the same for a Manager
+    for (const x of reasons) {
+      const text = callFailureText(actor, x.failureReason) as string;
+      perReason.set(text, (perReason.get(text) ?? 0) + x._count._all);
+    }
     const recordedRows = (rec.AVAILABLE ?? 0) + (rec.PENDING ?? 0) + (rec.FAILED ?? 0);
     const sum = (f: (x: (typeof shareOutcome)[number]) => boolean) => shareOutcome.filter(f).reduce((n, x) => n + x._count._all, 0);
     const sharesTotal = sum(() => true);
@@ -126,7 +132,7 @@ export class OversightService {
         byState: Object.fromEntries(byState.map((x) => [x.providerState, x._count._all])),
         connected: connectedN,
         talkTimeSec: conn._sum.durationSec ?? 0,
-        topFailureReasons: reasons.map((x) => ({ reason: x.failureReason as string, count: x._count._all })),
+        topFailureReasons: [...perReason].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count).slice(0, 5),
       },
       recordings: {
         source: 'TELEPHONY_PROVIDER' as const,
@@ -191,10 +197,10 @@ export class OversightService {
       connectedAt: a.connectedAt?.toISOString() ?? null,
       endedAt: a.endedAt?.toISOString() ?? null,
       durationSec: a.durationSec,
-      failureReason: a.failureReason,
+      failureReason: callFailureText(actor, a.failureReason),
       recording: recordingChip(a.recording?.status),
       recordingStatus: a.recording?.status ?? null,
-      recordingFailureReason: a.recording?.failureReason ?? null,
+      recordingFailureReason: recordingFailureText(actor, a.recording?.failureReason ?? null),
       canPlay: a.recording?.status === 'AVAILABLE',
       attention: callAttention({ providerState: a.providerState, providerCallId: a.providerCallId, initiatedAt: a.initiatedAt, connectedAt: a.connectedAt, endedAt: a.endedAt, recordingStatus: a.recording?.status ?? null }, now),
     }));

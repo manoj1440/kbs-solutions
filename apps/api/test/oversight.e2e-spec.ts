@@ -125,6 +125,11 @@ describe('F-314 communications oversight (CALL-02, WA-01, RBAC-01)', () => {
     const ms = (await api().get('/api/v1/calling/oversight/summary').set(auth(teamA.manager.accessToken)).expect(200)).body.data;
     expect(ms.calls.initiated).toBe(7);
     expect(ms.shares.total).toBe(5);
+    // F-832: a Manager reads why a call failed in plain words, never the provider's own text
+    expect(ms.calls.topFailureReasons).toHaveLength(1); // both failures read the same for a Manager, so they are one line
+    expect(ms.calls.topFailureReasons[0]).toEqual({ reason: expect.stringMatching(/^The call could not be connected/), count: 2 });
+    expect(m.data.find((r: { id: string }) => r.id === ids.failed).failureReason).toMatch(/^The call could not be connected/);
+    expect(m.data.find((r: { id: string }) => r.id === ids.recFailed).recordingFailureReason).toBe('The recording could not be saved.');
     await api().get(`/api/v1/calling/oversight/calls?telecallerId=${teamB.telecallerId}`).set(auth(teamA.manager.accessToken)).expect(404);
     // a Manager cannot widen scope through managerId
     const wide = (await api().get(`/api/v1/calling/oversight/calls?managerId=${teamB.managerId}`).set(auth(teamA.manager.accessToken)).expect(200)).body;
