@@ -11,7 +11,7 @@
   - **Speed:** Telecaller and Advisor reports read the database once for the group; bank sheets above 25 rows run in the background.
   - **Tests:** API e2e 254, web e2e 134 passed and 2 skipped; unit, database, type and lint checks pass.
   - **Live check:** a 30-row bank sheet ran in the background and moved one lead without touching its paid payouts. It showed two web faults, now fixed: the upload page stuck on "Updating leads", and a page with an ended session asking for a token every minute.
-  - **Sign-out after a laptop sleeps (2026-12-30):** pages nobody is looking at no longer renew the session. The 30-second rule of ADR-015 is unchanged; loosening it is an owner decision.
+  - **Sign-out after a laptop sleeps (2026-12-30):** pages nobody is looking at no longer renew the session. Not yet confirmed with a real closed lid. The 30-second rule of ADR-015 is unchanged; loosening it is an owner decision.
   - **By 2027-01-12:** the app download link expires; build again or host the file.
   - **Once, cause not proven:** in one run the first request of `audit-dashboard` got a 404 while packages were being rebuilt in parallel. The same quarter passed twice afterwards.
   - **Owner:** the blockers for real customers are in runbook 08 and `pnpm release:check`.

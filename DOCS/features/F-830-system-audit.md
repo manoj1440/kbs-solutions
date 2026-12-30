@@ -46,7 +46,7 @@ The owner asked on 2026-12-29 for one more audit of the complete system, so that
 - A lifted do-not-contact entry leaves the customer hidden from the calling queue.
 - The Managers report still reads the figures of each Manager separately.
 - `JWT_REFRESH_SECRET` is required by the environment check but not used.
-- A renewal whose reply is lost still ends the session when the old token returns after 30 seconds (ADR-015). It happened live on 2026-12-30 after a laptop slept: macOS wakes for about 5 seconds at a time, which fits a renewal cut off half way; the lost request itself was not captured. Hidden pages no longer renew, which removes most cases. Accepting the old token for longer while its successor is unused would remove the rest, but a stolen token would then also work for longer: an owner decision.
+- A renewal whose reply is lost still ends the session when the old token returns after 30 seconds (ADR-015). It happened live on 2026-12-30 after a laptop slept: macOS wakes for about 5 seconds at a time, which fits a renewal cut off half way; the lost request itself was not captured. Hidden pages no longer renew, which should prevent most cases; this is tested with a simulated hidden page, not yet with a real closed lid. Accepting the old token for longer while its successor is unused would remove the rest, but a stolen token would then also work for longer: an owner decision.
 - The app download link in the settings expires on 2027-01-12 (build 0.3.0 (18)). It needs a new build or a permanent home before then.
 - Owner decisions and providers: runbook 08 and `pnpm release:check`.
 
@@ -55,3 +55,4 @@ The owner asked on 2026-12-29 for one more audit of the complete system, so that
 - API e2e 254, web e2e 134 passed and 2 skipped; unit, database, type and lint checks pass.
 - Live, 2026-12-29: a dummy 30-row bank sheet ran in the background in 5 seconds. One lead moved to "Card Delivered", 29 rows had no KBS lead, and the lead's two paid payouts stayed as they were.
 - Two faults were found by that live check and fixed, each with a browser test that failed first: the upload page kept saying "Updating leads" after the job had finished, and a page left open after its session ended asked for a new token every minute (163 `auth.refresh.reuse` audit entries from 3 sessions).
+- Live again, 2026-12-30, after the fix: a second 30-row sheet finished, the message went away by itself, and the page showed 1 lead unchanged and 29 rows with no KBS lead.
