@@ -50,6 +50,23 @@ test.describe('web session continuity', () => {
     await expect(page).toHaveURL(/\/manager\/leads$/);
   });
 
+  test('F-832: while the server is starting the page waits, sends one renewal and continues', async ({ page, context }) => {
+    await login(page, ADMIN);
+    await context.clearCookies({ name: 'kbs_access' });
+    let asked = 0;
+    let renewals = 0;
+    await page.route('**/api/v1/health', (r) => (++asked <= 2 ? r.abort() : r.continue()));
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().endsWith('/auth/refresh')) renewals++;
+    });
+    await page.goto('/admin/leads?page=1');
+    await expect(page.getByRole('heading', { name: 'KBS is starting' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    expect(renewals).toBe(0);
+    await expect(page).toHaveURL(/\/admin\/leads\?page=1$/, { timeout: 20_000 });
+    expect(renewals).toBe(1);
+  });
+
   test('next cannot leave the site', async ({ page }) => {
     clearOtp(ADMIN);
     await page.goto('/login?next=//evil.example/x');
