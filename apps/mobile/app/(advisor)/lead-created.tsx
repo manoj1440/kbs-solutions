@@ -62,7 +62,7 @@ export default function LeadCreated() {
               title="Create another"
               variant="outline"
               className="flex-1"
-              onPress={() => router.replace('/(advisor)')}
+              onPress={() => router.replace('/(advisor)/cards')}
             />
             <Button
               title="My leads"
