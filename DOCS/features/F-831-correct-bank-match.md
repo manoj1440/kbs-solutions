@@ -48,7 +48,7 @@ No database migration: Void and Rejected already existed and were unused.
 ## Checks
 
 - API e2e `bank-match-correction` (15 tests) and web e2e `correct-bank-match` (desktop and phone).
-- Live, 2026-12-30: the window opens on a dummy lead whose payouts are paid and refuses with the reason. A full correction was not done live: both matched dummy leads are paid, and a new one needs a signed-in Advisor.
+- Live, 2026-12-30: refused on a dummy lead whose payouts are paid. Full correction done on dummy leads: `KBS-L-154X8RP6` (wrong) lost the reference, bank status and both unpaid payouts; `KBS-L-G7WN5369` (right) got them. The Advisor's app shows the same.
 
 ## Left open (owner)
 

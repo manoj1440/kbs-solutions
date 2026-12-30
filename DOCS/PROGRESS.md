@@ -10,6 +10,9 @@
   - **App:** the download link is now a GitHub release and does not expire while the repository is public.
   - **Tests:** API e2e 271 passed, web e2e 142 passed and 2 skipped; type and lint checks pass. No migration.
   - **Live check:** do-not-contact, the Managers report and the download link work. The recording retry needs a real call to be seen live.
+  - **More live checks, same day:** passed: installing the APK from the GitHub link, saving a follow-up outcome (Admin sees it, due alert on time), "Share my code", and a full bank match correction (F-831). Load from one Admin login: 15 requests at once answer in about 1.5 to 2.5 s; 40 at once with the heavy reports have a median of 7 s and a maximum of 25 s, no errors. Not measured with many accounts.
+  - **Found and fixed:** the Telecaller's queue counters went stale after an outcome saved from a search result (`e6f7cb4`); app buttons kept reading "busy" to a screen reader after loading (`692975f`); "Create another" opened Home instead of the card list (`b84aa23`).
+  - **Set up before Telecallers start:** no office network is configured, so every Telecaller without a work-from-home exception is blocked (as designed).
 
 - **Session 39 (F-831, owner request): the Admin can correct a wrong bank match from the lead page.** Rules: `DOCS/features/F-831-correct-bank-match.md`.
   - **What it does:** takes the bank application off the wrong lead, cancels its unpaid payouts, and gives status and payout to the right lead when its KBS Lead ID is entered. The window shows every change first; a reason is required and audited.
