@@ -108,6 +108,8 @@ describe('F-307 calling queue / F-305 reassignment (RBAC-01, CUST-04)', () => {
     // search
     const search = await api().get('/api/v1/calling/queue?search=customer 1').set(auth(t.accessToken)).expect(200);
     expect(search.body.meta.total).toBe(1);
+    // the header counters stay correct while a search is typed (an outcome saved from a search result changes them)
+    expect(search.body.meta.counts).toMatchObject({ active: 1, followups: 1, dueNow: 1, hidden: 1 });
   });
 
   it('reassignment: Manager within team only (reason mandatory, event recorded); Admin cross-team; history kept', async () => {

@@ -79,7 +79,7 @@ export class CallingQueueService {
       }),
       this.prisma.client.callingRecord.count({ where }),
     ]);
-    const counts = actor.role === 'TELECALLER' && !q.search ? await this.counts(actor.userId) : undefined;
+    const counts = actor.role === 'TELECALLER' ? await this.counts(actor.userId) : undefined;
     return new Paginated(rows.map(toRow), q.page, q.pageSize, total, counts ? { counts } : {});
   }
 
