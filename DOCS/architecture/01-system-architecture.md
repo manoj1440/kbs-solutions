@@ -66,7 +66,7 @@ Cross-cutting: `common/` (guards, decorators, interceptors, filters, pagination,
 Every mutating endpoint accepts an `Idempotency-Key` header; the `IdempotencyInterceptor` stores the first response for 24 h keyed by (userId, key, route).
 
 ### Data-write discipline
-- Bank-status columns are written only by `mis/apply.service.ts`. A Prisma client extension in `packages/db` rejects writes to `BankStatusSnapshot` unless the call is tagged `misApply` — a runtime guard for INV-01.
+- Bank-status columns are written only by `mis/apply.service.ts`. A Prisma client extension in `packages/db` rejects writes to `BankStatusSnapshot` unless the call is tagged `misApply` — a runtime guard for INV-01. The one other writer, `mis/mis-match-correction.service.ts` (F-831), only clears a wrong match; the apply writes the values.
 - Payout state changes go through `payouts/ledger.service.ts` which always appends a `PayoutEntitlementEvent` in the same transaction.
 - `AuditLog` rows are written by interceptor for all mutations and explicitly by services for domain events.
 

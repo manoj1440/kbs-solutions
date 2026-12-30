@@ -2,7 +2,13 @@
 
 > Update this file at the end of every session (see AGENTS.md §3). Newest entry first. Keep "Current state" accurate: a new chat must be able to resume from it alone.
 
-## Current state (as of 2026-12-29, session 38)
+## Current state (as of 2026-12-30, session 39)
+
+- **Session 39 (F-831, owner request): the Admin can correct a wrong bank match from the lead page.** Rules: `DOCS/features/F-831-correct-bank-match.md`.
+  - **What it does:** takes the bank application off the wrong lead, cancels its unpaid payouts, and gives status and payout to the right lead when its KBS Lead ID is entered. The window shows every change first; a reason is required and audited.
+  - **Refused:** a payout already paid (REQ-18 §18.3), one in an open payout request, or a bank sheet being processed. Correcting a paid match is an owner decision.
+  - **Also changed:** the apply no longer writes to a lead whose reference moved after matching; cancelled payouts are not listed as an earning on a lead.
+  - **Tests:** API e2e 269, web e2e 140 passed and 2 skipped; unit, type and lint checks pass. No migration.
 
 - **Session 38 (F-830, owner request): the whole system audited again and the confirmed faults fixed.** Rules and what is left open: `DOCS/features/F-830-system-audit.md`.
   - **Money:** late, mistyped and doubled bank references now end in the right payout, once; every new bank reversal after payment is reported.

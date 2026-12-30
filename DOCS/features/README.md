@@ -115,6 +115,7 @@ Each feature file is the unit of work: small enough for one session, fully trace
 | [F-828-cleaner-layouts.md](./F-828-cleaner-layouts.md) | F-828 Cleaner layouts, cards, tables and rows for every role | Cross-cutting | IN REVIEW | F-806, F-827 |
 | [F-829-business-overview-redesign.md](./F-829-business-overview-redesign.md) | F-829 Business overview redesign (Admin home) | Cross-cutting | IN REVIEW | F-812, F-827, F-828 |
 | [F-830-system-audit.md](./F-830-system-audit.md) | F-830 Whole-system audit before real customers | Cross-cutting | IN REVIEW | F-908 |
+| [F-831-correct-bank-match.md](./F-831-correct-bank-match.md) | F-831 Correct a wrong bank match | MIS / Payouts | IN REVIEW | F-505, F-602, F-830 |
 | [F-901-ci-and-e2e.md](./F-901-ci-and-e2e.md) | F-901 CI hardening and end-to-end suites | Hardening | DONE | F-801, F-802 |
 | [F-902-malware-scanning.md](./F-902-malware-scanning.md) | F-902 Malware scanning adapter (ClamAV) | Hardening | DONE | F-108 |
 | [F-903-db-level-bank-status-protection.md](./F-903-db-level-bank-status-protection.md) | F-903 Database-level protection of bank-status tables | Hardening | DONE | F-505 |
