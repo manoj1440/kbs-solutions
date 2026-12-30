@@ -41,10 +41,16 @@ export function NotificationBell({ area }: { area: Area }) {
   }, []);
   useEffect(() => {
     const first = setTimeout(() => void poll(), 0);
-    const t = setInterval(() => void poll(), 60_000);
+    // only while someone can see it: a hidden page's 401 would renew the session (see SessionKeepAlive)
+    const pollIfVisible = () => {
+      if (document.visibilityState === 'visible') void poll();
+    };
+    const t = setInterval(pollIfVisible, 60_000);
+    document.addEventListener('visibilitychange', pollIfVisible);
     return () => {
       clearTimeout(first);
       clearInterval(t);
+      document.removeEventListener('visibilitychange', pollIfVisible);
     };
   }, [poll]);
 

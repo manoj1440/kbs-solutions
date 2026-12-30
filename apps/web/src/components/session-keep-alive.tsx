@@ -21,7 +21,10 @@ export function SessionKeepAlive({ accessExpiresInSec }: { accessExpiresInSec: n
         /* offline: try again on the next tick or focus */
       }
     };
-    const timer = setInterval(() => void refresh(), everyMs);
+    // never while hidden: a sleeping laptop wakes for seconds, and a renewal whose reply is lost ends the session (ADR-015)
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh();
+    }, everyMs);
     const onFocus = () => {
       if (document.visibilityState === 'visible' && Date.now() - last > everyMs) void refresh();
     };

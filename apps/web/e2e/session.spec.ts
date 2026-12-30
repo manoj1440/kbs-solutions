@@ -108,3 +108,28 @@ test('a session that ended is asked for once, not every minute; coming back to t
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => asked).toBe(2);
 });
+
+/** Found on live 2026-12-30: a sleeping laptop wakes for seconds, the page renewed its token, and the reply was lost. The old token then ended the session. */
+test('a page nobody is looking at does not renew the session; coming back renews it once', async ({ page }) => {
+  await page.clock.install();
+  await login(page, ADMIN);
+  const first = page.waitForResponse((r) => r.url().endsWith('/notifications/unread-count') && page.url().endsWith('/admin/account'));
+  await page.goto('/admin/account');
+  await first; // the page runs its timers from here
+  const show = (state: 'hidden' | 'visible') =>
+    page.evaluate((s) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+  const sent: string[] = [];
+  page.on('request', (r) => {
+    if (/\/auth\/refresh$|\/unread-count$/.test(r.url())) sent.push(r.url().split('/').pop()!);
+  });
+  await show('hidden');
+  await page.clock.runFor(40 * 60_000);
+  expect(sent).toEqual([]);
+  const renewed = page.waitForResponse('**/api/v1/auth/refresh');
+  await show('visible');
+  expect((await renewed).status()).toBe(201);
+  await expect.poll(() => [...sent].sort()).toEqual(['refresh', 'unread-count']);
+});
