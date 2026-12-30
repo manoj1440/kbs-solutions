@@ -490,7 +490,7 @@ export class LeadsService {
     const [followUps, remarks, payouts] = await Promise.all([
       this.prisma.client.followUpTask.findMany({ where: { leadId: id }, orderBy: { dueAt: 'asc' }, include: { owner: { select: { id: true, fullName: true } } } }),
       this.prisma.client.operationalRemark.findMany({ where: { entityType: 'Lead', entityId: id }, orderBy: { at: 'desc' }, include: { author: { select: { id: true, fullName: true } } } }),
-      this.prisma.client.payoutEntitlement.findMany({ where: { leadId: id, ...(actor.role === 'ADVISOR' ? { advisorUserId: actor.userId } : actor.role === 'MANAGER' ? { advisorUserId: { in: [...actor.teamUserIds, actor.userId] } } : {}) }, orderBy: { eligibleAt: 'asc' }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { advisorUserId: true, managerApproverUserId: true, id: true, publicRef: true, state: true, paidAt: true, totalAmountInr: true, itemCount: true, approvals: { select: { approverRole: true, decision: true } } } } } } } }),
+      this.prisma.client.payoutEntitlement.findMany({ where: { leadId: id, state: { not: 'VOID' } /* F-831: not an earning */, ...(actor.role === 'ADVISOR' ? { advisorUserId: actor.userId } : actor.role === 'MANAGER' ? { advisorUserId: { in: [...actor.teamUserIds, actor.userId] } } : {}) }, orderBy: { eligibleAt: 'asc' }, include: { advisor: { select: { id: true, fullName: true } }, requestItems: { where: { active: true }, take: 1, include: { request: { select: { advisorUserId: true, managerApproverUserId: true, id: true, publicRef: true, state: true, paidAt: true, totalAmountInr: true, itemCount: true, approvals: { select: { approverRole: true, decision: true } } } } } } } }),
     ]);
     const row = this.toRow(actor, { ...l, linkages: current ? [current] : [] }, await this.crosswalks([l]), tokens);
     const s = l.statusSnapshot;
@@ -584,6 +584,7 @@ export class LeadsService {
     const taken = () => new AppError('CONFLICT', 'This reference is already linked to another lead; contact Admin.');
     // F-830: a number another lead gave up before the bank confirmed it was a typing mistake there, so it is free again
     if (clash && clash.leadId !== id && (!clash.supersededAt || clash.verificationStatus === 'VERIFIED_BY_MIS_MATCH')) throw taken();
+    if (clash?.leadId === id && clash.verificationStatus === 'REJECTED' && actor.role !== 'ADMIN') throw new AppError('CONFLICT', 'KBS found that this reference belongs to another application. Check the number, or contact Admin.'); // F-831
     // A21: a Telecaller's calling interest may already carry this reference — one bank application belongs to one record
     if (await this.prisma.client.callingInterest.count({ where: { bankReferenceBankId: l.bankId, bankReferenceKind: body.referenceKind, bankReferenceValue: value } })) throw taken();
     if (clash && clash.leadId === id && !clash.supersededAt) return this.detail(actor, id);

@@ -21,10 +21,11 @@ export interface AuditRecordInput {
 export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async record(input: AuditRecordInput): Promise<void> {
+  /** `db`: the caller's transaction, for a record that must be saved together with the change. */
+  async record(input: AuditRecordInput, db: Pick<PrismaService['client'], 'auditLog'> = this.prisma.client): Promise<void> {
     const ctx = RequestContextStore.get();
     const actor = input.actor ?? { userId: ctx?.actor?.userId ?? null, role: ctx?.actor?.role ?? null };
-    await this.prisma.client.auditLog.create({
+    await db.auditLog.create({
       data: {
         actorUserId: actor.userId,
         actorRole: actor.role,

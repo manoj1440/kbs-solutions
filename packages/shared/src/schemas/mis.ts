@@ -127,6 +127,23 @@ export const MisResolveBody = z.discriminatedUnion('action', [
 ]);
 export type MisResolveBody = z.infer<typeof MisResolveBody>;
 
+/** F-831: take a wrongly matched bank application off a lead; `toLead` (KBS Lead ID) gives it to the right one. */
+const KbsLeadRef = z.string().trim().toUpperCase().min(1).max(40);
+export const BankMatchCorrectionQuery = z.object({ toLead: KbsLeadRef.optional() });
+export const BankMatchCorrectionBody = z.object({ reason: z.string().trim().min(5).max(500), toLead: KbsLeadRef.optional(), /** which one is wrong; needed when the lead carries more than one bank application */ reference: z.string().trim().min(1).max(120).optional() }).strict();
+export type BankMatchCorrectionBody = z.infer<typeof BankMatchCorrectionBody>;
+export type BankMatchCorrectionPreview = {
+  /** why it cannot be corrected now, or null */
+  blocked: string | null;
+  /** the bank applications matched to this lead, each with its reference numbers */
+  applications: { kind: string; value: string }[][];
+  payouts: { id: string; kind: string; state: string; person: string | null }[];
+  /** the lead named in `toLead`, when it can take the match */
+  target: { id: string; publicRef: string; customer: string; advisor: string | null } | null;
+  targetProblem: string | null;
+};
+export type BankMatchCorrectionResult = { movedTo: string | null; payoutsVoided: number; waitingForNextUpload: boolean };
+
 /** F-814: per-bank Bank MIS freshness for the web shell (REQ-20 §20.3 upload freshness; REQ-16 §16.3 never one global status). */
 export type MisFreshness = {
   banks: { bankCode: string; bankName: string; lastAppliedAt: string | null }[];

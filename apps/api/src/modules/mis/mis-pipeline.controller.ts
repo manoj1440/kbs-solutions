@@ -1,10 +1,11 @@
-import { MisResolveBody } from '@kbs/shared';
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { BankMatchCorrectionBody, BankMatchCorrectionQuery, MisResolveBody } from '@kbs/shared';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 
 import type { Actor } from '../../common/actor';
 import { Audited, CurrentActor, Idempotent, RequirePermission } from '../../common/decorators';
 
 import { MisJobsService } from './mis-jobs.service';
+import { MisMatchCorrectionService } from './mis-match-correction.service';
 import { MisPipelineService } from './mis-pipeline.service';
 
 /** F-503 preview, F-504 resolution, F-505 apply. */
@@ -13,6 +14,7 @@ export class MisPipelineController {
   constructor(
     private readonly svc: MisPipelineService,
     private readonly jobs: MisJobsService,
+    private readonly corrections: MisMatchCorrectionService,
   ) {}
 
   /** F-508: batches above `mis.asyncRowThreshold` return `{ queued: true, job }` and run in the background. */
@@ -45,6 +47,21 @@ export class MisPipelineController {
   @Audited({ action: 'misRow.resolve', entityType: 'MisRow', entityIdFrom: 'params.id' })
   resolve(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() raw: unknown) {
     return this.svc.resolve(actor, id, MisResolveBody.parse(raw));
+  }
+
+  /** F-831: what correcting this lead's bank match would do; writes nothing. */
+  @Get('leads/:id/bank-match-correction')
+  @RequirePermission('MIS_RESOLVE')
+  correctionPreview(@Param('id') id: string, @Query() raw: unknown) {
+    return this.corrections.preview(id, BankMatchCorrectionQuery.parse(raw).toLead);
+  }
+
+  @Post('leads/:id/bank-match-correction')
+  @RequirePermission('MIS_RESOLVE')
+  @Idempotent()
+  @Audited({ action: 'lead.bankMatchCorrected', entityType: 'Lead', entityIdFrom: 'params.id' })
+  correctMatch(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() raw: unknown) {
+    return this.corrections.correct(actor, id, BankMatchCorrectionBody.parse(raw));
   }
 
   @Get('leads/:id/mis-history')

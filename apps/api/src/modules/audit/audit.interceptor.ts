@@ -29,6 +29,7 @@ export class AuditInterceptor implements NestInterceptor {
       // the audit row is written before the response is sent (REQ-24 §24.3 trace is never "eventually" there)
       concatMap(async (result) => {
         const extra = RequestContextStore.get()?.audit ?? {};
+        if (extra.recorded) return result; // the service saved its record inside its own transaction
         const entityId =
           (extra.entityId as string | undefined) ??
           (meta.entityIdFrom?.startsWith('params.') ? pick(req.params, meta.entityIdFrom.slice(7)) : meta.entityIdFrom ? pick(result, meta.entityIdFrom) : undefined);

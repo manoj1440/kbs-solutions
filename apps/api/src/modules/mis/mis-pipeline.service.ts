@@ -14,8 +14,8 @@ import { assertReferenceMovable, PayoutEligibilityService } from '../payouts/eli
 
 import { reportDayOf } from './mis-dates';
 
-type RefKind = 'APPLICATION_NO' | 'APPLICATION_REFERENCE_NUMBER' | 'OTHER';
-interface RefValue {
+export type RefKind = 'APPLICATION_NO' | 'APPLICATION_REFERENCE_NUMBER' | 'OTHER';
+export interface RefValue {
   kind: RefKind;
   value: string;
 }
@@ -39,6 +39,8 @@ export function matchRow(refs: RefValue[], linkages: Map<string, string>): { sta
   return { state: 'CONFLICT', leadId: null, explanation: `REFERENCE_DISAGREEMENT: ${hits.filter((h) => h.leadId).map((h) => `${h.r.kind}=${h.r.value}`).join(' and ')} point to different leads.` };
 }
 
+type Db = Pick<PrismaService['client'], 'bankApplicationLinkage' | 'callingInterest' | '$executeRaw'>;
+
 interface RowMatch {
   state: MatchState;
   leadId: string | null;
@@ -47,7 +49,7 @@ interface RowMatch {
 }
 
 /** A lead first; A21: no lead carries it → a Telecaller's calling interest may (exact reference only, INV-08). */
-function matchReferences(refs: RefValue[], linkages: Map<string, string>, interests: Map<string, string>): RowMatch {
+export function matchReferences(refs: RefValue[], linkages: Map<string, string>, interests: Map<string, string>): RowMatch {
   const lead = matchRow(refs, linkages);
   if (lead.state !== 'UNMATCHED') return { ...lead, interestId: null };
   const interest = matchRow(refs, interests);
@@ -77,14 +79,14 @@ export class MisPipelineService {
     return this.config.getJson<string[]>('mis.blankValueTokens') ?? ['', '#N/A', 'N/A', 'NA', '-', '#REF!', 'NULL'];
   }
 
-  private async linkageMap(bankId: string): Promise<Map<string, string>> {
-    const rows = await this.prisma.client.bankApplicationLinkage.findMany({ where: { bankId, supersededAt: null, verificationStatus: { not: 'REJECTED' } }, select: { referenceKind: true, referenceValue: true, leadId: true } });
+  async linkageMap(bankId: string, db: Db = this.prisma.client): Promise<Map<string, string>> {
+    const rows = await db.bankApplicationLinkage.findMany({ where: { bankId, supersededAt: null, verificationStatus: { not: 'REJECTED' } }, select: { referenceKind: true, referenceValue: true, leadId: true } });
     return new Map(rows.map((l) => [`${l.referenceKind}|${l.referenceValue}`, l.leadId]));
   }
 
   /** A21: "kind|value" → callingInterestId for references Telecallers entered on their interests (same exact-match rule). */
-  private async interestMap(bankId: string): Promise<Map<string, string>> {
-    const rows = await this.prisma.client.callingInterest.findMany({ where: { bankReferenceBankId: bankId, bankReferenceValue: { not: null } }, select: { id: true, bankReferenceKind: true, bankReferenceValue: true } });
+  async interestMap(bankId: string, db: Db = this.prisma.client): Promise<Map<string, string>> {
+    const rows = await db.callingInterest.findMany({ where: { bankReferenceBankId: bankId, bankReferenceValue: { not: null } }, select: { id: true, bankReferenceKind: true, bankReferenceValue: true } });
     return new Map(rows.map((i) => [`${i.bankReferenceKind}|${i.bankReferenceValue}`, i.id]));
   }
 
@@ -115,10 +117,10 @@ export class MisPipelineService {
   }
 
   /** One statement per 500 rows: one per row takes minutes for a full sheet when the database is in another region. */
-  private async saveMatches(results: (RowMatch & { id: string })[], onSaved?: (done: number) => Promise<void> | void) {
+  async saveMatches(results: (RowMatch & { id: string })[], onSaved?: (done: number) => Promise<void> | void, db: Db = this.prisma.client) {
     for (let i = 0; i < results.length; i += 500) {
       const part = results.slice(i, i + 500);
-      await this.prisma.client.$executeRaw`
+      await db.$executeRaw`
         UPDATE "MisRow" r
         SET "matchState" = v.state::"MisRowMatchState", "matchedLeadId" = v.lead, "matchedCallingInterestId" = v.interest, "matchExplanation" = v.why
         FROM unnest(${part.map((r) => r.id)}::text[], ${part.map((r) => r.state)}::text[], ${part.map((r) => r.leadId)}::text[], ${part.map((r) => r.interestId)}::text[], ${part.map((r) => r.explanation)}::text[]) AS v(id, state, lead, interest, why)
@@ -150,8 +152,12 @@ export class MisPipelineService {
           AND EXISTS (SELECT 1 FROM jsonb_array_elements(r."referenceValues") e WHERE e->>'value' = ANY(${values}::text[]))`;
       await this.saveMatches(late.map((r) => ({ id: r.id, ...matchReferences(r.referenceValues, linkages, interests) })).filter((r) => r.state !== 'UNMATCHED'));
     }
-    // also rows matched by an earlier run that stopped before applying them
-    const batches = (await this.prisma.client.misImportBatch.findMany({ where: { bankId, stage: 'APPLIED', id: { not: currentBatchId }, rows: { some: { appliedAt: null, matchState: 'MATCHED' } } }, select: { id: true, reportDate: true, uploadedAt: true } }))
+    await this.applyWaitingRows(actor, bankId, currentBatchId);
+  }
+
+  /** Rows of finished uploads that are matched but not applied: a late reference, a corrected match (F-831) or a run that stopped. Oldest report first. */
+  async applyWaitingRows(actor: Actor, bankId: string, exceptBatchId?: string) {
+    const batches = (await this.prisma.client.misImportBatch.findMany({ where: { bankId, stage: 'APPLIED', ...(exceptBatchId ? { id: { not: exceptBatchId } } : {}), rows: { some: { appliedAt: null, matchState: 'MATCHED' } } }, select: { id: true, reportDate: true, uploadedAt: true } }))
       .sort((a, b) => reportDayOf(a).localeCompare(reportDayOf(b)) || a.uploadedAt.getTime() - b.uploadedAt.getTime());
     for (const b of batches) {
       const ready = await this.prisma.client.misRow.findMany({ where: { batchId: b.id, matchState: 'MATCHED', appliedAt: null }, select: { id: true } });
@@ -285,6 +291,14 @@ export class MisPipelineService {
         const dates = (row.mappedDates as Record<string, { text: string; iso: string | null }>) ?? {};
         let stale = false;
         await this.prisma.client.$transaction(async (tx) => {
+          // F-831: the match may have been corrected since it was read. Locking the reference makes a correction and this
+          // row wait for each other; a row whose reference left the lead is not applied to it.
+          const refs = (row.referenceValues as unknown as RefValue[]) ?? [];
+          const held = await tx.$queryRaw<{ kind: string; value: string }[]>`SELECT "referenceKind"::text AS kind, "referenceValue" AS value FROM "BankApplicationLinkage" WHERE "leadId" = ${leadId} AND "supersededAt" IS NULL ORDER BY id FOR UPDATE`;
+          if (!held.some((h) => refs.some((r) => r.kind === h.kind && r.value === h.value))) {
+            await tx.misRow.updateMany({ where: { id: row.id, matchedLeadId: leadId, appliedAt: null }, data: { matchState: 'UNMATCHED', matchedLeadId: null, matchExplanation: 'The reference no longer belongs to the lead it matched.' } });
+            return;
+          }
           // claim the row: of two applies running at once only one processes it
           const claimed = await tx.misRow.updateMany({ where: { id: row.id, appliedAt: null }, data: { appliedAt: new Date() } });
           if (!claimed.count) return;
@@ -392,7 +406,7 @@ export class MisPipelineService {
     for (const c of changes) if (inScope.has(c.leadId)) changedLeads.set(c.leadId, [...(changedLeads.get(c.leadId) ?? []), c.field]);
     const isFirstMatch = (leadId: string) => snapshots.get(leadId)?.getTime() === batch.uploadedAt.getTime();
     const toReview = new Set([...changedLeads].filter(([l, f]) => !isFirstMatch(l) && f.some((x) => PAYOUT_TRIGGER_FIELDS.has(x))).map(([l]) => l));
-    const reviewEntitlements = toReview.size ? (await this.prisma.client.payoutEntitlement.findMany({ where: { lead: { statusSnapshot: { lastMatchedBatchId: batchId } } }, select: { id: true, leadId: true } })).filter((e) => toReview.has(e.leadId)).map((e) => e.id) : [];
+    const reviewEntitlements = toReview.size ? (await this.prisma.client.payoutEntitlement.findMany({ where: { state: { not: 'VOID' }, lead: { statusSnapshot: { lastMatchedBatchId: batchId } } }, select: { id: true, leadId: true } })).filter((e) => toReview.has(e.leadId)).map((e) => e.id) : [];
     updatedChanged += changedLeads.size;
     updatedNoChange += appliedRows.length - changedLeads.size;
 

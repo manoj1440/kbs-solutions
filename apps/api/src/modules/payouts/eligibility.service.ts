@@ -40,6 +40,17 @@ export async function assertReferenceMovable(db: Pick<Tx, 'payoutEntitlement'>, 
   if (await db.payoutEntitlement.count({ where: { leadId, state: { not: 'VOID' } } })) throw new AppError('CONFLICT', 'The bank confirmed this reference and a payout already exists for that lead, so the reference cannot be moved.');
 }
 
+/** F-831: shown to the people whose payout it was, so it names no other lead and no bank sheet. */
+const WRONG_MATCH_REASON = 'The bank status on this lead belonged to another application, so this payout was cancelled.';
+
+/** Why the bank match of a lead with these payouts cannot be corrected, or null. */
+export function wrongMatchBlock(cards: { state: string; currentRequestId: string | null }[]): string | null {
+  // REQ-18 §18.3: a card reference is never unlinked from its completed claim
+  if (cards.some((c) => c.state === 'PAID')) return 'A payout for this lead is already paid, so its bank match stays as the record of that payment.';
+  if (cards.some((c) => c.state === 'RESERVED' || (c.state !== 'VOID' && c.currentRequestId))) return 'A payout for this lead is in an open payout request. Cancel that request first, then correct the match.';
+  return null;
+}
+
 /**
  * F-602 — the ONLY creator of `PayoutEntitlement` (ADR-008, INV-05/INV-06). Rate-free since the payout redesign (user
  * decision): when the bank MIS reports the card **activated** for a Lead-backed application, the lead becomes claimable
@@ -75,7 +86,7 @@ export class PayoutEligibilityService {
     if (!value || activationBucket(value) !== 'active' || !lead.linkages[0]) return { created: [], reviewed }; // no uniquely identified application → nothing (REQ-28 P0)
     const misRow = await this.prisma.client.misRow.findFirst({ where: { batchId, matchedLeadId: leadId }, select: { id: true } });
     const created: string[] = [];
-    let ent = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId, kind: 'OWN' }, orderBy: { createdAt: 'asc' } });
+    let ent = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId, kind: 'OWN', state: { not: 'VOID' } }, orderBy: { createdAt: 'asc' } });
     if (ent) {
       // a correction that reports it active again re-opens a reviewed entitlement; any other state stays as it is
       if (ent.state === 'UNDER_REVIEW' || ent.state === 'PAID') await this.reopen(ent.id, batchId, value);
@@ -94,7 +105,12 @@ export class PayoutEligibilityService {
   /** Creates an entitlement with its first event, or returns null when another run created the same one a moment earlier. */
   private async createOnce(data: { kind?: 'REFERRAL'; leadId: string; advisorUserId: string; reportingParentSnapshot: string; bankId: string; cardId: string; eventKey: string; evidenceBatchId: string; evidenceMisRowId: string | null; triggerFieldValue: string }, reason: string) {
     try {
-      return await this.prisma.client.payoutEntitlement.create({ data: { ...data, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId: data.evidenceBatchId, reason } } } });
+      return await this.prisma.client.$transaction(async (tx) => {
+        // F-831: the bank match may be taken off this lead at this very moment; then there is no status to pay for
+        const [status] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM "BankStatusSnapshot" WHERE "leadId" = ${data.leadId} FOR SHARE`;
+        if (!status) return null;
+        return await tx.payoutEntitlement.create({ data: { ...data, eligibleAt: new Date(), state: 'ELIGIBLE_AVAILABLE', events: { create: { fromState: null, toState: 'ELIGIBLE_AVAILABLE', batchId: data.evidenceBatchId, reason } } } });
+      }, { timeout: 30_000, maxWait: 10_000 });
     } catch (e) {
       if ((e as { code?: string }).code === 'P2002') return null;
       throw e;
@@ -122,6 +138,20 @@ export class PayoutEligibilityService {
   private async setState(tx: Tx, card: PayoutEntitlement, to: PayoutEntitlement['state'], reason: string, batchId?: string) {
     await tx.payoutEntitlement.update({ where: { id: card.id }, data: { state: to, reviewReason: to === 'UNDER_REVIEW' ? reason : null } });
     await tx.payoutEntitlementEvent.create({ data: { entitlementId: card.id, fromState: card.state, toState: to, batchId: batchId ?? null, reason } });
+  }
+
+  /** F-831: voids the unpaid payouts of a wrongly matched lead, in the caller's transaction; refuses when one is requested or paid. */
+  async voidForWrongMatch(tx: Tx, leadId: string, actorUserId: string) {
+    await tx.$queryRaw`SELECT id FROM "PayoutEntitlement" WHERE "leadId" = ${leadId} ORDER BY id FOR UPDATE`;
+    const cards = await tx.payoutEntitlement.findMany({ where: { leadId, state: { not: 'VOID' } } });
+    const blocked = wrongMatchBlock(cards);
+    if (blocked) throw new AppError('CONFLICT', blocked);
+    for (const c of cards) {
+      // the key is unique per lead: give it back, so the lead's own bank application can still earn its payout
+      await tx.payoutEntitlement.update({ where: { id: c.id }, data: { state: 'VOID', reviewReason: WRONG_MATCH_REASON, eventKey: `${c.eventKey}:void:${c.id}` } });
+      await tx.payoutEntitlementEvent.create({ data: { entitlementId: c.id, fromState: c.state, toState: 'VOID', actorUserId, reason: WRONG_MATCH_REASON } });
+    }
+    return cards.map((c) => ({ id: c.id, kind: c.kind, advisorUserId: c.advisorUserId, state: c.state }));
   }
 
   /** An entitlement the bank put under review is active again: back into its request if it is still an item of one. */
@@ -152,7 +182,7 @@ export class PayoutEligibilityService {
       const owner = await this.prisma.client.user.findUnique({ where: { id: lead.advisorUserId }, select: { fullName: true } });
       await this.notifications.notify({ recipientUserId: ent.advisorUserId, kind: 'PAYOUT_ELIGIBLE', title: 'Team card activated — request your share', body: `${lead.publicRef} (${owner?.fullName ?? 'your team'}): the bank reports the card as activated. Your share can be requested now.`, deepLink: { entityType: 'Lead', entityId: lead.id }, dedupeKey: `payout:eligible:${ent.id}` });
     };
-    const existing = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId: lead.id, kind: 'REFERRAL' } });
+    const existing = await this.prisma.client.payoutEntitlement.findFirst({ where: { leadId: lead.id, kind: 'REFERRAL', state: { not: 'VOID' } } });
     if (existing) {
       if (existing.state === 'UNDER_REVIEW' || existing.state === 'PAID') await this.reopen(existing.id, batchId, value);
       if (existing.evidenceBatchId === batchId) await notify(existing);
