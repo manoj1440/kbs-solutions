@@ -47,6 +47,27 @@ export class HierarchyService {
     return [...seen];
   }
 
+  /** `teamUserIds` for several people from one read. */
+  async teamsOf(parentUserIds: string[]): Promise<Map<string, string[]>> {
+    const rows = await this.prisma.client.reportingAssignment.findMany({ where: { effectiveTo: null, status: 'ACTIVE' }, select: { parentUserId: true, childUserId: true, child: { select: { role: true } } } });
+    const children = new Map<string, typeof rows>();
+    for (const r of rows) children.set(r.parentUserId, [...(children.get(r.parentUserId) ?? []), r]);
+    return new Map(
+      parentUserIds.map((id) => {
+        const seen = new Set<string>();
+        const next = [id];
+        for (let at = next.pop(); at; at = next.pop()) {
+          for (const r of children.get(at) ?? []) {
+            if (seen.has(r.childUserId) || r.childUserId === id) continue;
+            seen.add(r.childUserId);
+            if (r.child.role === 'ADVISOR') next.push(r.childUserId); // only an Advisor can have Advisors below
+          }
+        }
+        return [id, [...seen]];
+      }),
+    );
+  }
+
   /** Everyone above a user, nearest first (Advisor → Advisor → Manager → Admin). Used to refuse reporting loops. */
   async ancestorIds(userId: string): Promise<string[]> {
     const out: string[] = [];

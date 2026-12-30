@@ -32,7 +32,7 @@ export interface Scope {
   selfSellerId?: string;
 }
 
-const m = (value: number, source: MetricSource, dateBasis: string, denominator?: { label: string; value: number }, amountInr?: number): Metric => ({ value, source, dateBasis, ...(denominator ? { denominator } : {}), ...(amountInr !== undefined ? { amountInr } : {}) });
+export const m = (value: number, source: MetricSource, dateBasis: string, denominator?: { label: string; value: number }, amountInr?: number): Metric => ({ value, source, dateBasis, ...(denominator ? { denominator } : {}), ...(amountInr !== undefined ? { amountInr } : {}) });
 
 interface CallingCounts {
   uploaded: number;
@@ -275,12 +275,20 @@ export class DashboardMetricsService {
 
   /** F-830: the figures of `advisors` for each person, from one read of the whole group instead of several reads per person. */
   async advisorsPerPerson(ids: string[], q: DashboardQuery) {
-    const all = await this.advisorRows({ telecallerIds: [], advisorIds: ids, label: '' }, q);
-    const parts = new Map(ids.map((id) => [id, { leads: [], ents: [], payments: [] } as typeof all]));
-    for (const l of all.leads) parts.get(l.advisorUserId)?.leads.push(l);
-    for (const e of all.ents) parts.get(e.advisorUserId)?.ents.push(e);
-    for (const p of all.payments) parts.get(p.request.advisorUserId)?.payments.push(p);
-    return new Map([...parts].map(([id, rows]) => [id, this.advisorView(rows)]));
+    return this.advisorsPerGroup(new Map(ids.map((id) => [id, [id]])), q);
+  }
+
+  /** The same for groups of people, such as each Manager's team. */
+  async advisorsPerGroup(groups: Map<string, string[]>, q: DashboardQuery) {
+    const all = await this.advisorRows({ telecallerIds: [], advisorIds: [...new Set([...groups.values()].flat())], label: '' }, q);
+    const parts = new Map([...groups.keys()].map((g) => [g, { leads: [], ents: [], payments: [] } as typeof all]));
+    const groupsOf = new Map<string, string[]>();
+    for (const [g, ids] of groups) for (const id of ids) groupsOf.set(id, [...(groupsOf.get(id) ?? []), g]);
+    const partsOf = (id: string) => (groupsOf.get(id) ?? []).flatMap((g) => parts.get(g) ?? []);
+    for (const l of all.leads) for (const p of partsOf(l.advisorUserId)) p.leads.push(l);
+    for (const e of all.ents) for (const p of partsOf(e.advisorUserId)) p.ents.push(e);
+    for (const x of all.payments) for (const p of partsOf(x.request.advisorUserId)) p.payments.push(x);
+    return new Map([...parts].map(([g, rows]) => [g, this.advisorView(rows)]));
   }
 
   private async advisorRows(scope: Scope, q: DashboardQuery) {

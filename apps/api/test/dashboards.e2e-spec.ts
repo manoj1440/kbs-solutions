@@ -144,6 +144,21 @@ describe('F-702 Manager dashboard / F-703 Admin dashboards (DASH-01, DASH-02)', 
       const one = (await get(`/dashboards/manager?advisorId=${r.user.id}`, admin)).advisors;
       expect({ leads: r.leads, decision: r.decision, activation: r.activation, payouts: r.payouts }).toEqual({ leads: one.leads, decision: one.decision, activation: one.activation, payouts: one.payouts });
     }
+    // F-832: the Managers report reads all teams at once; each row equals that Manager's own dashboard, Advisors of Advisors and own leads included
+    const below = await prisma.user.create({ data: { publicRef: makePublicRef(RefPrefix.USER), mobile: '+919555999909', role: 'ADVISOR', status: 'ACTIVE', fullName: 'Below Advisor' } });
+    await prisma.reportingAssignment.create({ data: { childUserId: below.id, parentUserId: team[0].advisorId, source: 'AGENT_CODE', status: 'ACTIVE' } });
+    const extra = [await lead(below.id, null), await lead(team[1].managerId, null)];
+    for (const filter of ['', `&${range}`, '&state=rajasthan', '&state=kerala', '&misRecency=never']) {
+      for (const r of (await get(`/dashboards/admin/managers?${filter.slice(1)}`, admin)).rows) {
+        const one = await get(`/dashboards/manager?managerId=${r.user.id}${filter}`, admin);
+        expect({ calls: r.calls, shares: r.shares, leads: r.leads, payouts: r.payouts }).toEqual({ calls: { attempts: one.calling.calls.attempts, connected: one.calling.calls.connected }, shares: one.calling.shares.total, leads: one.advisors.leads, payouts: { eligible: one.advisors.payouts.eligible, approvedUnpaid: one.advisors.payouts.approvedUnpaid, paid: one.advisors.payouts.paid } });
+      }
+    }
+    const withBelow = (await get('/dashboards/admin/managers', admin)).rows.find((r: { user: { id: string } }) => r.user.id === team[0].managerId);
+    expect(withBelow).toMatchObject({ telecallers: 1, advisors: 2, leads: { created: { value: 5 } } });
+    await prisma.lead.deleteMany({ where: { id: { in: extra.map((l) => l.id) } } });
+    await prisma.reportingAssignment.deleteMany({ where: { childUserId: below.id } });
+    await prisma.user.delete({ where: { id: below.id } });
     const mgrs = await get('/dashboards/admin/managers', admin);
     expect(mgrs.rows).toHaveLength(2);
     expect(mgrs.rows.reduce((s: number, r: { leads: { created: { value: number } } }) => s + r.leads.created.value, 0)).toBe(org.advisors.leads.created.value);

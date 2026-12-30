@@ -12,7 +12,7 @@ import { bucketOf, totalsOf } from '../payouts/ledger-buckets';
 import { PayoutDashboardService } from '../payouts/payout-dashboard.service';
 import { HierarchyService } from '../users/hierarchy.service';
 
-import { DATE_BASIS, DashboardMetricsService } from './dashboard-metrics.service';
+import { DATE_BASIS, DashboardMetricsService, m } from './dashboard-metrics.service';
 
 const DAY = 86_400_000;
 /** 'YYYY-MM-DD' ± n calendar days. */
@@ -327,12 +327,33 @@ export class AdminDashboardsService {
   async managers(actor: Actor, q: DashboardQuery) {
     this.assertAdmin(actor);
     const managers = await this.prisma.client.user.findMany({ where: { role: 'MANAGER', ...(q.managerId ? { id: q.managerId } : {}) }, select: { id: true, fullName: true, publicRef: true, status: true }, orderBy: { fullName: 'asc' } });
-    const rows = [];
-    for (const u of managers) {
-      const scope = await this.metrics.scope(actor, { ...q, managerId: u.id });
-      const d = await this.metrics.compute(actor, scope, { ...q, managerId: u.id });
-      rows.push({ user: u, telecallers: scope.telecallerIds?.length ?? 0, advisors: (scope.advisorIds?.length ?? 0) - (scope.selfSellerId ? 1 : 0), calls: { attempts: d.calling.calls.attempts, connected: d.calling.calls.connected }, shares: d.calling.shares.total, leads: d.advisors.leads, payouts: { eligible: d.advisors.payouts.eligible, approvedUnpaid: d.advisors.payouts.approvedUnpaid, paid: d.advisors.payouts.paid } });
-    }
+    const teams = await this.hierarchy.teamsOf(managers.map((u) => u.id));
+    const members = await this.prisma.client.user.findMany({ where: { id: { in: [...new Set([...teams.values()].flat())] } }, select: { id: true, role: true } });
+    const roleOf = new Map(members.map((u) => [u.id, u.role]));
+    const pick = (role: string, only?: string) => new Map([...teams].map(([managerId, ids]) => [managerId, ids.filter((id) => roleOf.get(id) === role && (!only || id === only))]));
+    const telecallers = pick('TELECALLER', q.telecallerId);
+    const advisors = pick('ADVISOR', q.advisorId);
+    // F-830: one read per figure for all teams together; a Manager's own leads count in their team, as on their dashboard
+    const sellers = new Map([...advisors].map(([managerId, ids]) => [managerId, q.advisorId && q.advisorId !== managerId ? ids : [...ids, managerId]]));
+    const [calling, selling] = await Promise.all([this.metrics.callingPerTelecaller([...new Set([...telecallers.values()].flat())], q), this.metrics.advisorsPerGroup(sellers, q)]);
+    const rows = managers.flatMap((u) => {
+      const s = selling.get(u.id);
+      if (!s) return [];
+      const team = (telecallers.get(u.id) ?? []).flatMap((id) => calling.get(id) ?? []);
+      const sum = (f: (c: (typeof team)[number]) => { value: number }) => team.reduce((n, c) => n + f(c).value, 0);
+      const attempts = sum((c) => c.calls.attempts);
+      return [
+        {
+          user: u,
+          telecallers: telecallers.get(u.id)?.length ?? 0,
+          advisors: advisors.get(u.id)?.length ?? 0,
+          calls: { attempts: m(attempts, 'TELEPHONY_PROVIDER', DATE_BASIS.attempt), connected: m(sum((c) => c.calls.connected), 'TELEPHONY_PROVIDER', DATE_BASIS.attempt, { label: 'provider-confirmed attempts', value: attempts }) },
+          shares: m(sum((c) => c.shares.total), 'KBS_SHARING', DATE_BASIS.share),
+          leads: s.leads,
+          payouts: { eligible: s.payouts.eligible, approvedUnpaid: s.payouts.approvedUnpaid, paid: s.payouts.paid },
+        },
+      ];
+    });
     return { rows, meta: await this.metrics.meta(q, actor) };
   }
 
